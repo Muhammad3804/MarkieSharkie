@@ -8,6 +8,8 @@ import ReportProblemDialog from '../features/disputes/ReportProblemDialog.jsx'
 import { canReportProblem } from '../features/disputes/ui.js'
 import RsvpSummary from '../features/invitations/RsvpSummary.jsx'
 import StatusBadge from '../features/booking/StatusBadge.jsx'
+import WriteReviewDialog from '../features/reviews/WriteReviewDialog.jsx'
+import StarRow from '../components/venue/StarRow.jsx'
 import { downloadIcs } from '../features/booking/ics.js'
 import { policyInfo, refundFor } from '../features/booking/pricing.js'
 import { bookingReference, slotPreset } from '../lib/booking.js'
@@ -39,6 +41,7 @@ export default function MyBookings() {
 function CustomerBookings() {
   const [state, setState] = useState({ status: 'loading', bookings: [], invites: {}, problems: {} })
   const [reporting, setReporting] = useState(null)
+  const [reviewing, setReviewing] = useState(null) // EUC-29
   const [version, setVersion] = useState(0)
   const [cancelling, setCancelling] = useState(null)
   const [notice, setNotice] = useState('')
@@ -105,12 +108,25 @@ function CustomerBookings() {
       )}
       {state.status === 'ready' && state.bookings.length > 0 && (
         <>
-          <BookingList title="Upcoming" bookings={upcoming} invites={state.invites} problems={state.problems} today={today} onCancel={setCancelling} onReport={setReporting} empty="No upcoming bookings." />
-          <BookingList title="Past and cancelled" bookings={past} invites={state.invites} problems={state.problems} today={today} onCancel={setCancelling} onReport={setReporting} empty="Nothing here yet." />
+          <BookingList title="Upcoming" bookings={upcoming} invites={state.invites} problems={state.problems} today={today} onCancel={setCancelling} onReport={setReporting} onReview={setReviewing} empty="No upcoming bookings." />
+          <BookingList title="Past and cancelled" bookings={past} invites={state.invites} problems={state.problems} today={today} onCancel={setCancelling} onReport={setReporting} onReview={setReviewing} empty="Nothing here yet." />
         </>
       )}
 
       <ReportProblemDialog booking={reporting} otherSide="The venue" onClose={() => setReporting(null)} />
+      <WriteReviewDialog
+        booking={reviewing}
+        onClose={() => setReviewing(null)}
+        onSaved={({ review, venue }) => {
+          const bookingId = reviewing.bookingId
+          setReviewing(null)
+          // Show it on the card straight away; the next read confirms it.
+          setState((current) => ({ ...current, bookings: current.bookings.map((b) => (b.bookingId === bookingId ? { ...b, review } : b)) }))
+          setNotice(`Thanks! Your review is on ${venue.name}’s page. Its rating is now ${venue.rating.toFixed(1)} from ${venue.reviewCount} ${venue.reviewCount === 1 ? 'review' : 'reviews'}.`)
+          reload()
+          requestAnimationFrame(() => noticeRef.current?.focus())
+        }}
+      />
       <CancelDialog
         booking={cancelling}
         today={today}
@@ -129,7 +145,7 @@ function CustomerBookings() {
   )
 }
 
-function BookingList({ title, bookings, invites, problems, today, onCancel, onReport, empty }) {
+function BookingList({ title, bookings, invites, problems, today, onCancel, onReport, onReview, empty }) {
   const id = useId()
   return (
     <section aria-labelledby={id} className="mt-10">
@@ -141,7 +157,7 @@ function BookingList({ title, bookings, invites, problems, today, onCancel, onRe
       ) : (
         <ul className="mt-4 grid gap-4">
           {bookings.map((booking) => (
-            <BookingCard key={booking.bookingId} booking={booking} invite={invites[booking.bookingId]} problem={problems[booking.bookingId]} today={today} onCancel={onCancel} onReport={onReport} />
+            <BookingCard key={booking.bookingId} booking={booking} invite={invites[booking.bookingId]} problem={problems[booking.bookingId]} today={today} onCancel={onCancel} onReport={onReport} onReview={onReview} />
           ))}
         </ul>
       )}
@@ -149,7 +165,7 @@ function BookingList({ title, bookings, invites, problems, today, onCancel, onRe
   )
 }
 
-function BookingCard({ booking, invite, problem, today, onCancel, onReport }) {
+function BookingCard({ booking, invite, problem, today, onCancel, onReport, onReview }) {
   const slot = slotPreset(booking.slot)
   const reference = bookingReference(booking.bookingId)
   return (
@@ -187,6 +203,7 @@ function BookingCard({ booking, invite, problem, today, onCancel, onReport }) {
         </div>
       </dl>
       <StatusNote booking={booking} />
+      {booking.review && <YourReview review={booking.review} />}
       {invite && <RsvpSummary summary={invite} booking={booking} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <span className="mr-auto text-[13px] text-muted-warm">
@@ -198,6 +215,12 @@ function BookingCard({ booking, invite, problem, today, onCancel, onReport }) {
             {invite ? 'Guests & replies' : 'Create invitation'}
             <span className="sr-only"> for {reference}</span>
           </Link>
+        )}
+        {/* EUC-29: once the event has taken place, one review per booking (the server checks both again). */}
+        {booking.status === 'completed' && !booking.review && (
+          <button type="button" onClick={() => onReview(booking)} className={primaryButton}>
+            Write a review<span className="sr-only"> of {booking.venueName}</span>
+          </button>
         )}
         {isUpcoming(booking) && (
           <button type="button" onClick={() => downloadIcs(booking)} className={secondaryButton}>
@@ -224,6 +247,19 @@ function BookingCard({ booking, invite, problem, today, onCancel, onReport }) {
         )}
       </div>
     </li>
+  )
+}
+
+function YourReview({ review }) {
+  return (
+    <div className="mt-3 rounded-2xl bg-surface px-4 py-3 text-[14px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold text-ink-strong">Your review</span>
+        <StarRow rating={review.rating} size={14} />
+      </div>
+      {review.comment && <p className="mt-1 whitespace-pre-line break-words text-ink">“{review.comment}”</p>}
+      {review.hidden && <p className="mt-1 text-[13px] text-muted-warm">Removed from the venue’s page by MarkieSharkie moderators.</p>}
+    </div>
   )
 }
 

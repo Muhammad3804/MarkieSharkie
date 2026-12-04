@@ -22,3 +22,8 @@ export async function dismiss(req, res) {
 export async function remove(req, res) {
   res.json(await service.deleteReview(req.user.id, req.params.id, req.body))
 }
+
+// EUC-29 / REQ-42
+export async function submit(req, res) {
+  res.status(201).json(await service.submitReview(req.user, req.params.id, req.body))
+}

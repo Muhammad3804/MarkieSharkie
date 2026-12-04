@@ -35,3 +35,21 @@ export async function reportReview(venueId, reviewId, { reason, note }) {
     throw error
   }
 }
+
+// EUC-29 / REQ-42: POST /api/bookings/:id/review { rating 1-5, comment? } -> { review, venue: { rating, reviewCount } }.
+// ReportError carries the server's message: NOT_COMPLETED, ALREADY_REVIEWED, or the field that failed.
+export const REVIEW_COMMENT_MAX = 1000
+export async function submitReview(bookingId, { rating, comment }) {
+  try {
+    return await apiFetch(`/bookings/${encodeURIComponent(bookingId)}/review`, {
+      method: 'POST',
+      body: { rating, comment: comment.trim() },
+    })
+  } catch (error) {
+    if (error instanceof ApiError && error.status !== 401) {
+      const field = Object.keys(error.fieldErrors)[0]
+      throw new ReportError(field ? error.fieldErrors[field] : error.message, { code: error.code, field })
+    }
+    throw error
+  }
+}

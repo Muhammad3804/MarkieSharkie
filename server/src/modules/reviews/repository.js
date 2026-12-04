@@ -121,3 +121,36 @@ export async function reviewCounts(db) {
   )
   return rows[0]
 }
+
+// ---------------------------------------------------------------- EUC-29 submit (REQ-42)
+
+// The booking, locked, so two submissions for it are serialised (the second finds the review, or loses the UNIQUE).
+export async function lockBookingForReview(db, bookingId) {
+  const { rows } = await db.query(
+    `SELECT b.booking_id, b.customer_id, b.venue_id, b.status, v.name AS venue_name
+       FROM bookings b JOIN venues v ON v.venue_id = b.venue_id
+      WHERE b.booking_id = $1
+      FOR UPDATE OF b`,
+    [bookingId],
+  )
+  return rows[0] ?? null
+}
+
+// -> the new review row, or null when this booking already has one (reviews.booking_id is UNIQUE: once per booking).
+export async function insertReview(db, { customerId, bookingId, venueId, rating, comment }) {
+  const { rows } = await db.query(
+    `INSERT INTO reviews (customer_id, booking_id, venue_id, rating, comment)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (booking_id) DO NOTHING
+     RETURNING review_id, rating, comment, created_at`,
+    [customerId, bookingId, venueId, rating, comment],
+  )
+  return rows[0] ?? null
+}
+
+export async function visibleReviewCount(db, venueId) {
+  const { rows } = await db.query('SELECT count(*)::int AS n FROM reviews WHERE venue_id = $1 AND removed_at IS NULL', [
+    venueId,
+  ])
+  return rows[0].n
+}

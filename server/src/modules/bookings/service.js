@@ -251,6 +251,18 @@ function toBooking(row, addOns = [], events = null, { view }) {
     refundPercent: row.refund_percent,
     refundAmount: row.refund_amount,
     policy: snapshot,
+    // EUC-29: the customer's review of this booking (one per booking), or null. A review an admin hid (REQ-44) is
+    // shown to its author as hidden; the owner doesn't see it.
+    review:
+      row.review && !(view === 'owner' && row.review.hidden)
+        ? {
+            id: row.review.id,
+            rating: row.review.rating,
+            comment: row.review.comment ?? '',
+            createdAt: new Date(row.review.createdAt).toISOString(), // jsonb gives Postgres's own format
+            hidden: row.review.hidden,
+          }
+        : null,
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     // The owner needs to reach the customer; the customer already knows themselves (NFR-8: no extra exposure).

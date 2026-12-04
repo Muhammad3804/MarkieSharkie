@@ -1211,6 +1211,63 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /bookings/{id}/review:
+    post:
+      tags: [Bookings]
+      operationId: submitReview
+      summary: 'Review a completed booking: 1 to 5 stars and an optional comment (EUC-29, REQ-42)'
+      description: |
+        The booking's own customer only (anyone else 404), once it is Completed (409 `NOT_COMPLETED`, EUC-29 1.1) and
+        once per booking (409 `ALREADY_REVIEWED`). Saves the review and recalculates the venue's average rating
+        (visible reviews only) in one transaction; the response carries the new average.
+      x-srs: [REQ-42, EUC-29]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                comment: { type: string, maxLength: 1000, description: optional, plain text }
+      responses:
+        '201':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  review:
+                    type: object
+                    properties:
+                      id: { type: string, format: uuid }
+                      bookingId: { type: string, format: uuid }
+                      venueId: { type: string, format: uuid }
+                      rating: { type: integer }
+                      comment: { type: string }
+                      createdAt: { type: string, format: date-time }
+                      hidden: { type: boolean }
+                  venue:
+                    type: object
+                    properties:
+                      venueId: { type: string, format: uuid }
+                      name: { type: string }
+                      rating: { type: number, description: new average of visible reviews }
+                      reviewCount: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /bookings/{id}/invitation:
     get:
       tags: [Invitations]
@@ -4017,8 +4074,9 @@ components:
         bookingId, venue / hall / date / slotType / times, status (requested, held, confirmed, completed, cancelled) and
         closedAs (cancelled, rejected, expired) when cancelled, event details, guestCount and billableGuests, the price
         snapshot (menuPricePerHead, hallCharge, addOns with unitPrice, totalAmount, advancePercent, advanceDue), the
-        policy snapshot, cancellationReason, refundPercent / refundAmount, events (history) on the detail, and the
-        customer's contact for the venue owner. Money is a decimal string.
+        policy snapshot, cancellationReason, refundPercent / refundAmount, events (history) on the detail, the
+        customer's contact for the venue owner, and `review` (EUC-29: `{ id, rating, comment, createdAt, hidden }` or
+        null; a review an admin hid is shown to its author only). Money is a decimal string.
       additionalProperties: true
     ReviewDecision:
       type: object
@@ -4189,6 +4247,8 @@ components:
         - ALREADY_REPORTED
         - SLOT_UNAVAILABLE
         - SLOT_TAKEN
+        - NOT_COMPLETED
+        - ALREADY_REVIEWED
         - SLOT_BOOKED
         - SLOT_HELD
         - SLOT_BLOCKED

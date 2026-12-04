@@ -282,7 +282,10 @@ const BOOKING_COLUMNS = `
   v.name AS venue_name, v.city AS venue_city, v.owner_id, h.name AS hall_name, m.name AS menu_name,
   u.name AS customer_name, u.phone AS customer_phone, u.email AS customer_email,
   (SELECT i.image_url FROM venue_images i WHERE i.venue_id = v.venue_id AND i.is_published
-    ORDER BY i.is_cover DESC, i.sort_order LIMIT 1) AS cover_url`
+    ORDER BY i.is_cover DESC, i.sort_order LIMIT 1) AS cover_url,
+  (SELECT jsonb_build_object('id', r.review_id, 'rating', r.rating, 'comment', r.comment, 'createdAt', r.created_at,
+                             'hidden', r.removed_at IS NOT NULL)
+     FROM reviews r WHERE r.booking_id = b.booking_id) AS review`
 
 const BOOKING_FROM = `
   FROM bookings b

@@ -39,3 +39,25 @@ export const decisionBodySchema = z
       .max(500, 'Keep the reason under 501 characters.'),
   })
   .strict()
+
+// ---------------------------------------------------------------- EUC-29 / REQ-42: submit a review
+
+export const COMMENT_MAX = 1000
+
+export const bookingParamsSchema = z.object({ id: z.uuid({ error: 'Unknown booking.' }) }).strict()
+
+export const submitReviewSchema = z
+  .object({
+    rating: z
+      .number({ error: 'Choose a rating from 1 to 5 stars.' })
+      .int('Choose a rating from 1 to 5 stars.')
+      .min(1, 'Choose a rating from 1 to 5 stars.')
+      .max(5, 'Choose a rating from 1 to 5 stars.'),
+    // Optional (REQ-42). Plain text: shown as text, never as HTML.
+    comment: z
+      .string()
+      .trim()
+      .max(COMMENT_MAX, `Keep your review under ${COMMENT_MAX + 1} characters.`)
+      .default(''),
+  })
+  .strict()

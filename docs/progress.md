@@ -565,6 +565,15 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-04: **EUC-29 Submit Review (REQ-42).** srs-alignment #45; no migration (the ERD `reviews` table and
+  `recomputeRating` already existed). Server: `POST /api/bookings/:id/review` (reviews module, rate limit
+  `reviewWrite`), settle + lock the booking, own + Completed + once (`NOT_COMPLETED`, `ALREADY_REVIEWED`), save and
+  recompute `venues.avg_rating` in one transaction; bookings now carry `review` (hidden ones only to their author).
+  Client: `features/reviews/WriteReviewDialog.jsx` (radio-button stars, optional comment), "Write a review" on
+  completed bookings and "Your review" on the card in My bookings; `submitReview` in `api/reviews.js`. Tests:
+  `review-submit.test.js` (9, incl. a 3-way double-submit race and admin hide). Browser check at 1512 / 375 px (13/13);
+  it caught a stale hover showing 1 star after a keyboard change, fixed.
+
 - 2026-12-04: **EUC-13 Manage Availability Calendar + Socket.io live updates, EUC-17 Log Offline Booking (REQ-16,
   REQ-17, REQ-18, REQ-20, REQ-23).** srs-alignment #44; no migration. Server: `socket.io` 4.8; `realtime/index.js`
   (rooms, `venue:watch` access check, `slot:updated` / `calendar:changed`, holds released 45 s after a customer's last

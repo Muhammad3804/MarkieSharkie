@@ -6,11 +6,13 @@ import { requireRole } from '../../middleware/requireRole.js'
 import { validate } from '../../middleware/validate.js'
 import * as controller from './controller.js'
 import {
+  bookingParamsSchema,
   decisionBodySchema,
   listReviewsQuerySchema,
   reportBodySchema,
   reportParamsSchema,
   reviewParamsSchema,
+  submitReviewSchema,
 } from './schemas.js'
 
 // Mounted at /api. REQ-44: any logged-in user except admins can report a review on a public venue page.
@@ -23,6 +25,15 @@ export function reviewReportsRouter({ rateLimits }) {
     requireRole('customer', 'venue_owner', 'decorator'),
     validate({ params: reportParamsSchema, body: reportBodySchema }),
     asyncHandler(controller.report),
+  )
+  // EUC-29 / REQ-42: the customer reviews a completed booking, once (ownership and status in the service).
+  router.post(
+    '/bookings/:id/review',
+    createRateLimiter(rateLimits.reviewWrite),
+    authenticate,
+    requireRole('customer'),
+    validate({ params: bookingParamsSchema, body: submitReviewSchema }),
+    asyncHandler(controller.submit),
   )
   return router
 }

@@ -2,6 +2,7 @@ import { pool } from '../../db/pool.js'
 import { withTransaction } from '../../db/withTransaction.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
 import { insertAudit } from '../admin/repository.js'
+import { settle } from '../bookings/service.js'
 import * as repo from './repository.js'
 
 // Review moderation (REQ-44, EUC-34, srs-alignment #36). Anyone logged in (not admins) can report a review once.
@@ -22,6 +23,47 @@ export async function reportReview(user, { venueId, reviewId }, { reason, note }
       throw new AppError(409, 'ALREADY_REPORTED', 'You’ve already reported this review. Our team will look at it.')
     await repo.flagReview(client, reviewId)
     return { report: { id: report.report_id, createdAt: iso(report.created_at) } }
+  })
+}
+
+// ---------------------------------------------------------------- EUC-29 Submit Review (REQ-42)
+
+// Step 1.1: only the booking's own customer, only once it is Completed, only once per booking. Steps 5-6: the review
+// is saved and the venue's average rating recalculated in the same transaction, so the two can't disagree.
+// A Confirmed event whose date has passed is settled to Completed first (the nightly job, run lazily).
+export async function submitReview(user, bookingId, { rating, comment }) {
+  await settle()
+  return withTransaction(async (client) => {
+    const booking = await repo.lockBookingForReview(client, bookingId)
+    if (!booking || booking.customer_id !== user.id) throw notFoundError('We couldn’t find that booking.')
+    if (booking.status !== 'completed')
+      throw new AppError(
+        409,
+        'NOT_COMPLETED',
+        'You can review the venue once your event has taken place. Come back after the event date.',
+      )
+    const review = await repo.insertReview(client, {
+      customerId: user.id,
+      bookingId,
+      venueId: booking.venue_id,
+      rating,
+      comment: comment || null,
+    })
+    if (!review) throw new AppError(409, 'ALREADY_REVIEWED', 'You’ve already reviewed this booking. Thank you!')
+    const average = await repo.recomputeRating(client, booking.venue_id)
+    const count = await repo.visibleReviewCount(client, booking.venue_id)
+    return {
+      review: {
+        id: review.review_id,
+        bookingId,
+        venueId: booking.venue_id,
+        rating: review.rating,
+        comment: review.comment ?? '',
+        createdAt: iso(review.created_at),
+        hidden: false,
+      },
+      venue: { venueId: booking.venue_id, name: booking.venue_name, rating: Number(average), reviewCount: count },
+    }
   })
 }
 
