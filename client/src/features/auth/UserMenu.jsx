@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useNotificationState } from '../notifications/store.js'
 import { Link } from 'react-router-dom'
 
 const initials = (name) =>
@@ -15,6 +16,10 @@ const itemClass =
 // Header avatar with a small disclosure menu (button + links, Tab order, Esc / outside click closes).
 export default function UserMenu({ user, onLogout }) {
   const [open, setOpen] = useState(false)
+  // EUC-31: below 400 px the header has no room for the bell, so the avatar carries an unread dot and the menu a
+  // Notifications item (the bell stays mounted, hidden, and keeps the count live).
+  const { unreadCount } = useNotificationState()
+  const notices = user.role !== 'admin'
   const root = useRef(null)
   const button = useRef(null)
 
@@ -44,13 +49,14 @@ export default function UserMenu({ user, onLogout }) {
         ref={button}
         id="account-button"
         type="button"
-        aria-label={`Account menu for ${user.name}`}
+        aria-label={`Account menu for ${user.name}${notices && unreadCount ? `, ${unreadCount} unread notifications` : ''}`}
         aria-expanded={open}
         aria-controls="user-menu"
         onClick={() => setOpen((value) => !value)}
-        className="grid size-[50px] shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-[17px] font-semibold text-white shadow-chip ring-2 ring-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="relative grid size-[50px] shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-[17px] font-semibold text-white shadow-chip ring-2 ring-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <span aria-hidden="true">{initials(user.name)}</span>
+        {notices && unreadCount > 0 && <span aria-hidden="true" className="absolute right-0 top-0 size-3.5 rounded-full bg-gold ring-2 ring-white min-[400px]:hidden" />}
       </button>
       {open && (
         <div id="user-menu" className="absolute right-0 top-[calc(100%+12px)] z-30 w-64 rounded-2xl border border-line bg-white p-2 shadow-modal motion-safe:animate-[toast-in_160ms_ease-out]">
@@ -59,6 +65,12 @@ export default function UserMenu({ user, onLogout }) {
             <p className="truncate text-[13px] text-muted-warm">{user.email}</p>
           </div>
           <div className="my-1 border-t border-line" />
+          {notices && (
+            <Link to="/notifications" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
+              Notifications
+              {unreadCount > 0 && <span className="rounded-full bg-primary px-2 text-[12px] font-semibold tabular-nums text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </Link>
+          )}
           {user.role === 'admin' && (
             <Link to="/admin" onClick={() => setOpen(false)} className={itemClass}>
               Admin dashboard

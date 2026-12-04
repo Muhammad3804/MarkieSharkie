@@ -565,6 +565,17 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-05: **EUC-31 Receive Notifications (REQ-45).** srs-alignment #46; migration **017** (`notifications.kind`,
+  `link`, `read_at`, checks, list index). Server: `modules/notifications/` (`notify()` in the change's transaction +
+  `notification:new` after COMMIT to `user:<id>`; `GET /notifications`, `/unread-count`, `POST /:id/read`, `/read-all`
+  with `notifications:count` to the user's other tabs; rate limit `notificationWrite`), `bookingNotices.js` (request,
+  confirm, decline, cancel; expired / completed in the settle SQL), `venueNotices.js` (all admin venue / revision
+  decisions and the AI auto-rejection), `emitToUser` in realtime. Client: `api/notifications.js`,
+  `features/notifications/` (store, `NotificationBell`, `NotificationItem`), `/notifications` page, bell in the header
+  (account-menu item + avatar dot below 400 px). Tests: `notifications.test.js` (10, incl. live sockets). Browser
+  check 11/11 (1512 / 375): the owner's badge rose live while a customer booked; header measured 320–640 px.
+  Fixed on the way: an admin's reason without a full stop ran into the next sentence.
+
 - 2026-12-04: **EUC-29 Submit Review (REQ-42).** srs-alignment #45; no migration (the ERD `reviews` table and
   `recomputeRating` already existed). Server: `POST /api/bookings/:id/review` (reviews module, rate limit
   `reviewWrite`), settle + lock the booking, own + Completed + once (`NOT_COMPLETED`, `ALREADY_REVIEWED`), save and
@@ -967,8 +978,9 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 - Socket.io runs in one API process (fine for the FYP); more instances would need the Redis adapter and sticky
   sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
-- REQ-45 in-app notifications (list + mark as read) are not built; booking events are emailed only (#43). The
-  `notifications` table exists (ERD) but nothing writes to it yet.
+- Notifications for quotations and payments (UC-17, UC-18) wait for those modules (call `notify()`); disputes
+  and listing reports still notify by email only.
+- Signed out at 360 px the header's Log in button overflows by 5 px (pre-existing, not fixed).
 - Server auth gaps: `/auth/login` has no `remember` (client workaround above); no OAuth (srs-alignment #22 is
   client-only now). The /admin pages still use mock data and have no /api/admin routes yet (server must check role)
 

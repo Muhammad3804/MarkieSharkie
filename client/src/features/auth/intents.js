@@ -5,6 +5,7 @@ export const LOGIN_INTENTS = {
   availability: { title: 'Log in to book this venue', subtitle: 'We’ll keep your date, hall, guests and menu, and hold the slot right after.', prompt: 'Log in to book this venue. We’ll keep your date, hall, guests and menu.' },
   booking: { title: 'Log in to continue your booking', subtitle: 'Your date, hall, guests and menu are saved on this device.', prompt: 'Log in to continue your booking.' },
   host: { title: 'Become a host', subtitle: 'Log in to list your venue', prompt: 'Log in to list your venue' },
+  notifications: { title: 'Log in to see your notifications', subtitle: 'Booking updates and venue decisions, kept until you read them.', prompt: 'Log in to see your notifications.' },
   bookings: { title: 'Log in to see your bookings', subtitle: 'Your requests, confirmations and invitations, all in one place.', prompt: 'Log in to see your bookings.' },
   report: { title: 'Log in to report a review', subtitle: 'Reports go to our team, who check every one.', prompt: 'Log in to report this review.' },
   reportListing: { title: 'Log in to report this listing', subtitle: 'Reports go to our team, who check every one.', prompt: 'Log in to report this listing.' },

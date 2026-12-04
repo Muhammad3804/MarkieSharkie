@@ -233,6 +233,36 @@ const QUEUE_SETTLED_EMAILS = (cte, kind) => `
    WHERE CASE a.audience WHEN 'customer' THEN b.customer_id ELSE v.owner_id END IS NOT NULL
   ON CONFLICT (booking_id, kind, audience) DO NOTHING`
 
+// REQ-45 / UC-16: the in-app notifications for the same settled bookings (both sides; an offline booking has no
+// customer). Same wording as notifications/bookingNotices.js; the date as 'Sat 9 Jan 2027'. Constant SQL, no values.
+const SETTLED_NOTICE_TEXT = {
+  expired: {
+    customerTitle: 'Booking request expired',
+    customerMessage: `v.name || ' didn’t answer your request for ' || to_char(t.date, 'Dy FMDD Mon YYYY') || ' before the date, so it has closed.'`,
+    ownerTitle: 'Booking request expired',
+    ownerMessage: `'The request from ' || coalesce(u.name, b.client_name, 'a customer') || ' for ' || to_char(t.date, 'Dy FMDD Mon YYYY') || ' wasn’t answered before the date and has closed.'`,
+  },
+  completed: {
+    customerTitle: 'How was your event?',
+    customerMessage: `'Your event at ' || v.name || ' on ' || to_char(t.date, 'Dy FMDD Mon YYYY') || ' has taken place. Write a review to help other customers.'`,
+    ownerTitle: 'Event completed',
+    ownerMessage: `coalesce(b.event_name, 'The booking') || ' on ' || to_char(t.date, 'Dy FMDD Mon YYYY') || ' is now completed.'`,
+  },
+}
+const QUEUE_SETTLED_NOTICES = (cte, kind) => {
+  const text = SETTLED_NOTICE_TEXT[kind]
+  return `
+  INSERT INTO notifications (user_id, booking_id, type, kind, title, message, link)
+  SELECT CASE a.audience WHEN 'customer' THEN b.customer_id ELSE v.owner_id END, x.booking_id, 'booking', 'booking.${kind}',
+         CASE a.audience WHEN 'customer' THEN '${text.customerTitle}' ELSE '${text.ownerTitle}' END,
+         CASE a.audience WHEN 'customer' THEN ${text.customerMessage} ELSE ${text.ownerMessage} END,
+         CASE a.audience WHEN 'customer' THEN '/bookings' ELSE '/owner/bookings?tab=closed' END
+    FROM ${cte} x JOIN bookings b ON b.booking_id = x.booking_id JOIN venues v ON v.venue_id = b.venue_id
+    JOIN time_slots t ON t.slot_id = b.slot_id LEFT JOIN users u ON u.user_id = b.customer_id
+   CROSS JOIN (VALUES ('customer'), ('owner')) AS a(audience)
+   WHERE CASE a.audience WHEN 'customer' THEN b.customer_id ELSE v.owner_id END IS NOT NULL`
+}
+
 const SETTLE_EXPIRED_SQL = `WITH stale AS (
        SELECT b.booking_id, b.status, b.slot_id FROM bookings b JOIN time_slots s ON s.slot_id = b.slot_id
         WHERE b.status IN ('requested', 'held') AND s.date < (now() AT TIME ZONE 'Asia/Karachi')::date
@@ -245,7 +275,8 @@ const SETTLE_EXPIRED_SQL = `WITH stale AS (
      freed AS (
        UPDATE time_slots t SET status = 'available', held_by = NULL, held_until = NULL
          FROM closed WHERE t.slot_id = closed.slot_id),
-     mail AS (${QUEUE_SETTLED_EMAILS('closed', 'expired')})
+     mail AS (${QUEUE_SETTLED_EMAILS('closed', 'expired')}),
+     notices AS (${QUEUE_SETTLED_NOTICES('closed', 'expired')})
      INSERT INTO booking_events (booking_id, from_status, to_status, actor_role, reason)
      SELECT booking_id, from_status, 'cancelled', 'system', $1 FROM closed
      RETURNING booking_id`
@@ -255,7 +286,8 @@ const SETTLE_COMPLETED_SQL = `WITH done AS (
          FROM time_slots s
         WHERE s.slot_id = b.slot_id AND b.status = 'confirmed' AND s.date < (now() AT TIME ZONE 'Asia/Karachi')::date
        RETURNING b.booking_id),
-     mail AS (${QUEUE_SETTLED_EMAILS('done', 'completed')})
+     mail AS (${QUEUE_SETTLED_EMAILS('done', 'completed')}),
+     notices AS (${QUEUE_SETTLED_NOTICES('done', 'completed')})
      INSERT INTO booking_events (booking_id, from_status, to_status, actor_role, reason)
      SELECT booking_id, 'confirmed', 'completed', 'system', 'The event date has passed' FROM done
      RETURNING booking_id`

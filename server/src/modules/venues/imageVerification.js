@@ -6,6 +6,7 @@ import { logger } from '../../lib/logger.js'
 import { isQuarantineKey } from '../../lib/quarantineUrl.js'
 import { currentThreshold } from '../settings/service.js'
 import { deliverQuietly, queueVenueEmail } from './venueEmails.js'
+import { notifyVenueDecision } from '../notifications/venueNotices.js'
 
 // REQ-9 / EUC-05 / SYS-02 with the admin's threshold gate (srs-alignment #42, a deviation the team chose).
 //   - Every photo is scored by the existing detector (integrations/imageDetection.js) and compared with the
@@ -191,6 +192,7 @@ export async function evaluateVenue(venueId) {
         [venueId, AI_REJECTION_REASON],
       )
       emailId = await queueVenueEmail(client, { venueId, kind: 'ai_rejected' })
+      await notifyVenueDecision(client, { venueId, kind: 'ai_rejected' })
       return 'rejected'
     }
     return 'pending'

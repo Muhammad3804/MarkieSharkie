@@ -106,6 +106,7 @@ Arrows show what a file talks to. Everything under `client/src/` unless the path
 | `pages/owner/OwnerBookings.jsx` | `/owner/bookings`: the owner's booking inbox (EUC-15): confirm, decline with a reason; offline bookings with a badge and cancel. | `api/bookings.js` |
 | `pages/owner/OwnerCalendar.jsx` | `/owner/calendar`: the owner's live slot calendar (EUC-13): block / unblock, log an offline booking (EUC-17), cancel it. | `api/bookings.js`, `features/owner/OfflineBookingDialog.jsx`, `features/booking/useVenueLive.js` |
 | `features/reviews/WriteReviewDialog.jsx` | EUC-29: 1-5 stars (radio buttons) + optional comment for a completed booking, from My bookings. | `api/reviews.js` |
+| `features/notifications/` | EUC-31: `NotificationBell` (header, badge + latest 6), `NotificationItem`, `store.js` (unread count + live pushes). `/notifications` page in `pages/Notifications.jsx`. | `api/notifications.js`, `lib/socket.js` |
 | `lib/socket.js` | The one Socket.io connection (REQ-16): `watchVenue`, `subscribeConnection`; reconnects on sign-in / out. | `api/http.js` |
 | `server/src/modules/venues/imageVerification.js`, `venueEmails.js`, `jobs.js`, `quarantineFiles.js`; `server/src/modules/settings/` | AI-image gate (#42): score vs threshold, quarantine, venue rule, approval blockers, retries; owner emails sent once; threshold setting. | `integrations/imageDetection.js`, `integrations/mailer.js` |
 | `pages/owner/MyListings.jsx` | `/owner/listings`: the owner's listings with status, edit, withdraw edits, deactivate / reactivate. | `api/owner.js` |

@@ -11,6 +11,8 @@ import { findAuthState } from '../modules/users/repository.js'
 //                      venue:unwatch (venueId)
 //   server -> client   slot:updated     { venueId, slotId, hallId, date, startTime, endTime, status, heldUntil }
 //                      calendar:changed { venueId }  slots were added or removed (owner edit, approval): re-read.
+//                      notification:new { notification, unreadCount }   to user:<id> only (REQ-45)
+//                      notifications:count { unreadCount }              to user:<id> after reads in another tab
 //
 // Events carry slot facts only: never who holds or booked a slot (NFR-8). They are emitted after the COMMIT
 // (withTransaction afterCommit). Signed-in sockets also join user:<id>; when a customer's last socket has been gone
@@ -44,6 +46,11 @@ export function emitSlotChanges(rows) {
     const event = slotEvent(row)
     io.to(`venue:${event.venueId}`).emit('slot:updated', event)
   }
+}
+
+// To one user's own sockets only (room user:<id>, joined with a valid token): their notifications (REQ-45).
+export function emitToUser(userId, event, payload) {
+  if (io) io.to(`user:${userId}`).emit(event, payload)
 }
 
 export function emitCalendarChanged(venueId) {

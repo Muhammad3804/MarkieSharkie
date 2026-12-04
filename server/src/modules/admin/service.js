@@ -1,6 +1,7 @@
 import { pool } from '../../db/pool.js'
 import { afterCommit, withTransaction } from '../../db/withTransaction.js'
 import { emitCalendarChanged } from '../../realtime/index.js'
+import { notifyVenueDecision } from '../notifications/venueNotices.js'
 import { decideByThreshold, detectAiImage, detectorInfo, scorePercent } from '../../integrations/imageDetection.js'
 import { getStorage, keyFromUrl } from '../../integrations/storage.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
@@ -113,12 +114,13 @@ export async function getVenue(id, { origin }) {
   }
 }
 
-async function decide(adminId, id, { allowed, apply, action, details }) {
+async function decide(adminId, id, { allowed, apply, action, details, notice = null }) {
   return withTransaction(async (client) => {
     const [venue] = await repo.lockVenues(client, [id])
     if (!venue) throw venueNotFound()
     if (!allowed.has(venue.approval_status)) throw invalidStatus(venue.name, venue.approval_status)
     const result = await apply(client, venue)
+    if (notice) await notifyVenueDecision(client, { venueId: id, ...notice }) // REQ-45, the owner is told
     await repo.insertAudit(client, {
       adminId,
       action,
@@ -145,6 +147,7 @@ async function approveLocked(client, venue, adminId) {
   await repo.approveVenue(client, { venueId: venue.venue_id, adminId })
   await generateSlots(client, venue.venue_id, { days: SLOT_DAYS })
   await afterCommit(client, () => emitCalendarChanged(venue.venue_id))
+  await notifyVenueDecision(client, { venueId: venue.venue_id, kind: 'approved' }) // single and bulk approval
   return queueVenueEmail(client, { venueId: venue.venue_id, kind: 'onboarded' })
 }
 
@@ -165,6 +168,7 @@ export async function reject(adminId, id, { reason }) {
     apply: (client) => repo.setDecision(client, { venueId: id, status: 'rejected', rejectionReason: reason }),
     action: 'venue.reject',
     details: { reason },
+    notice: { kind: 'rejected', detail: reason },
   })
 }
 
@@ -174,6 +178,7 @@ export async function requestChanges(adminId, id, { note }) {
     apply: (client) => repo.setDecision(client, { venueId: id, status: 'changes_requested', changesNote: note }),
     action: 'venue.request_changes',
     details: { note },
+    notice: { kind: 'changes_requested', detail: note },
   })
 }
 
@@ -183,6 +188,7 @@ export async function suspend(adminId, id, { reason }) {
     apply: (client) => repo.setSuspended(client, { venueId: id, suspended: true, reason }),
     action: 'venue.suspend',
     details: { reason },
+    notice: { kind: 'suspended', detail: reason },
   })
 }
 
@@ -192,6 +198,7 @@ export async function unsuspend(adminId, id) {
     apply: (client) => repo.setSuspended(client, { venueId: id, suspended: false }),
     action: 'venue.unsuspend',
     details: {},
+    notice: { kind: 'unsuspended' },
   })
 }
 
@@ -553,6 +560,7 @@ export async function approveRevision(adminId, id) {
     const labels = revisionDiff(rev.previous, rev.changes).map((d) => d.label)
     const { removedUrls } = await applyRevision(client, rev)
     await edits.setRevisionStatus(client, rev.revision_id, { status: 'approved', adminId })
+    await notifyVenueDecision(client, { venueId: rev.venue_id, kind: 'revision_approved' })
     await repo.insertAudit(client, {
       adminId,
       action: 'venue.revision_approve',
@@ -567,6 +575,7 @@ export async function approveRevision(adminId, id) {
 export async function rejectRevision(adminId, id, { reason }) {
   await decideRevision(adminId, id, async (client, rev) => {
     await edits.setRevisionStatus(client, rev.revision_id, { status: 'rejected', adminId, note: reason })
+    await notifyVenueDecision(client, { venueId: rev.venue_id, kind: 'revision_rejected', detail: reason })
     await repo.insertAudit(client, {
       adminId,
       action: 'venue.revision_reject',

@@ -7,6 +7,7 @@ import { API_URL, getAccessToken, onSessionChange } from '../api/http.js'
 //
 //   watchVenue(venueId, { onSlot, onCalendar }) -> unwatch()   several components may watch the same venue
 //   subscribeConnection(listener) -> unsubscribe               listener(connected: boolean)
+//   subscribeUserEvents(listener) -> unsubscribe               listener(eventName, payload), my notifications
 //
 // The access token rides in the handshake (read fresh on every reconnect); signing in or out reconnects so the server
 // knows who this is. Venues are watched again after any reconnect.
@@ -60,6 +61,19 @@ export function watchVenue(venueId, handlers) {
       if (s.connected) s.emit('venue:unwatch', venueId)
     }
   }
+}
+
+// The signed-in user's own events (REQ-45): notification:new { notification, unreadCount } and
+// notifications:count { unreadCount }. The server sends them only to this user's sockets.
+const userListeners = new Set()
+export function subscribeUserEvents(listener) {
+  const s = ensureSocket()
+  if (!s.hasListeners('notification:new')) {
+    s.on('notification:new', (event) => userListeners.forEach((l) => l('notification:new', event)))
+    s.on('notifications:count', (event) => userListeners.forEach((l) => l('notifications:count', event)))
+  }
+  userListeners.add(listener)
+  return () => userListeners.delete(listener)
 }
 
 export function subscribeConnection(listener) {

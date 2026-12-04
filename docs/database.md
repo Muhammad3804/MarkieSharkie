@@ -161,6 +161,9 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **017 notification-links** (#46): on the ERD `notifications` table, `kind` (exact event, e.g. `booking.confirmed`),
+  `link` (in-app path only: one leading `/`, no spaces, ≤300), `read_at` (kept in step with `is_read` by a CHECK),
+  title / message length checks, index `notifications_user_idx (user_id, sent_at DESC)`. Down section drops them.
 - **016 booking-emails** (#43): `booking_emails` (booking, kind requested / confirmed / declined / cancelled /
   expired / completed, audience customer / owner, `recipient_id` → users (no address copied), status pending / sent /
   failed / skipped, attempts, last_error code, sent_at). `UNIQUE (booking_id, kind, audience)`; owners never get

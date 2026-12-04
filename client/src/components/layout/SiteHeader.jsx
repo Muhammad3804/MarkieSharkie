@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import Logo from '../ui/Logo.jsx'
 import Button from '../ui/Button.jsx'
 import UserMenu from '../../features/auth/UserMenu.jsx'
+import NotificationBell from '../../features/notifications/NotificationBell.jsx'
 import { useAuth, useRequireAuth } from '../../features/auth/authContext.js'
 import menuIcon from '../../assets/icons/menu.svg'
 import langIcon from '../../assets/icons/lang.svg'
@@ -67,6 +68,8 @@ export default function SiteHeader() {
         <div className="col-start-3 flex items-center gap-3 justify-self-end sm:gap-[25px]">
           <IconButton icon={menuIcon} label="Menu" aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen((open) => !open)} />
           <IconButton icon={langIcon} label="Language" className="hidden sm:block" />
+          {/* EUC-31: admins work from the admin dashboard; everyone else gets the bell. */}
+          {user && user.role !== 'admin' && <NotificationBell />}
           {user ? (
             <UserMenu
               user={user}

@@ -103,7 +103,7 @@ Three ways, all needed:
 ## Owner actions
 
 - **Block/unblock** (REQ-17, EUC-13, built 2026-12-04, srs-alignment #44): lock slot row; only `available -> blocked` and `blocked -> available`. Booked → 409 `SLOT_BOOKED` (EUC-13 3.1), held → 409 `SLOT_HELD`, past → `PAST_DATE`; an expired hold counts as available; repeating a block / unblock changes nothing (`changed: false`). `bookings/ownerCalendar.js`, `GET /owner/venues/:id/calendar`, `POST /owner/slots/:slotId/block|unblock`.
-- **Confirm/reject request** (REQ-21, EUC-15, built 2026-11-22): lock slot, then booking. Confirm = `requested → confirmed` (srs-alignment #38: booking `held` waits for payments). Reject = `cancelled`, `closed_as = 'rejected'`, reason required ("Rejected by the venue: …"), slot `available`. The customer is emailed (confirmed / declined, srs-alignment #43). TODO(REQ-45): in-app notification.
+- **Confirm/reject request** (REQ-21, EUC-15, built 2026-11-22): lock slot, then booking. Confirm = `requested → confirmed` (srs-alignment #38: booking `held` waits for payments). Reject = `cancelled`, `closed_as = 'rejected'`, reason required ("Rejected by the venue: …"), slot `available`. The customer is emailed (confirmed / declined, srs-alignment #43). In-app notification to the other side (REQ-45, #46).
 - **Offline booking** (REQ-23, EUC-17, built 2026-12-04): lock slot; must be `available` (EUC-17 6.1 otherwise 409 `SLOT_TAKEN` with alternatives; blocked → `SLOT_BLOCKED`); guests ≤ hall capacity; insert booking `source='offline'`, `status='confirmed'`, `client_name`, `client_phone`, optional agreed `total_amount`; slot `booked`; event actor `venue_owner`. `POST /owner/bookings/offline`. The owner can cancel it before the event date (`POST /owner/bookings/:id/cancel`, offline only, #44).
 - **Deactivated venue** (REQ-5, srs-alignment #35): `venues.is_active = false` -> no new holds, requests or
   quotations (check it with the venue row locked). Confirmed bookings stay valid; requested / held ones stay with the
@@ -131,7 +131,7 @@ Balance is always computed, never stored separately. No payment gateway, ever.
 
 ## Cancellation (REQ-22, EUC-16)
 
-Customer can cancel `requested | held | confirmed` bookings when `slot.date > today`. Reason required (DB check). Slot back to `available`. `completed` → 409. Built 2026-11-22: `closed_as = 'cancelled'`; `refund_percent` from `policy_snapshot` tiers by days before the event; `refund_amount` = that % of `advance_due`, only if the booking was `confirmed` (recorded, never paid out). Both sides are emailed, with the recorded refund (srs-alignment #43). TODO(REQ-45): in-app notification.
+Customer can cancel `requested | held | confirmed` bookings when `slot.date > today`. Reason required (DB check). Slot back to `available`. `completed` → 409. Built 2026-11-22: `closed_as = 'cancelled'`; `refund_percent` from `policy_snapshot` tiers by days before the event; `refund_amount` = that % of `advance_due`, only if the booking was `confirmed` (recorded, never paid out). Both sides are emailed, with the recorded refund (srs-alignment #43). In-app notification to the other side (REQ-45, #46).
 
 ## Scheduled jobs
 

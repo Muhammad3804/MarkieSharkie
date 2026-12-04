@@ -37,6 +37,8 @@ info:
     - `slot:updated { venueId, slotId, hallId, date, startTime, endTime, status, heldUntil }` after every committed slot
       change (hold, release, booking, cancel, decline, expiry, block, unblock, offline booking). Never says who.
     - `calendar:changed { venueId }`: slots were added or removed (owner edit, approval); read the calendar again.
+    - Signed-in sockets also get, for their own user only: `notification:new { notification, unreadCount }` (REQ-45)
+      and `notifications:count { unreadCount }` after a read in another tab.
     - A customer's holds are released when their last connection has been gone for 45 s (REQ-18 "leaves").
   contact:
     name: MarkieSharkie team
@@ -44,6 +46,8 @@ servers:
   - url: http://localhost:4000/api
     description: Local development
 tags:
+  - name: Notifications
+    description: In-app notifications for booking events and venue decisions (EUC-31, REQ-45).
   - name: Bookings
     description: Holds, bookings, cancellations and owner decisions (EUC-14, 15, 16, 24; docs/booking-engine.md).
   - name: Disputes
@@ -1265,6 +1269,105 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: 'My notifications, newest first (EUC-31 step 4)'
+      description: |
+        Own notifications only. `status=unread` lists only unread ones. Each item: `id`, `type` (ERD category, e.g.
+        booking, venue_approval), `kind` (e.g. `booking.confirmed`), `title`, `message`, `link` (an in-app path),
+        `bookingId`, `isRead`, `readAt`, `createdAt`. Notifications made while you were away wait here (step 3.1).
+      x-srs: [REQ-45, EUC-31]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [all, unread], default: all } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1, default: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: '{ data, page, pageSize, total, pageCount, unreadCount }'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { type: object } }
+                  page: { type: integer }
+                  pageSize: { type: integer }
+                  total: { type: integer }
+                  pageCount: { type: integer }
+                  unreadCount: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      operationId: unreadNotificationCount
+      summary: 'How many of my notifications are unread (the bell badge)'
+      x-srs: [REQ-45, EUC-31]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ unreadCount }'
+          content:
+            application/json:
+              schema: { type: object, properties: { unreadCount: { type: integer } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: 'Mark one of my notifications as read (EUC-31 step 5)'
+      description: Idempotent (an already read one keeps its first readAt). Someone else's id is a 404.
+      x-srs: [REQ-45, EUC-31]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{ notification, unreadCount }'
+          content:
+            application/json:
+              schema: { type: object, properties: { notification: { type: object }, unreadCount: { type: integer } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      summary: 'Mark all my notifications as read'
+      x-srs: [REQ-45, EUC-31]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '{ updated, unreadCount: 0 }'
+          content:
+            application/json:
+              schema: { type: object, properties: { updated: { type: integer }, unreadCount: { type: integer } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 

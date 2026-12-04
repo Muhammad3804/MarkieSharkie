@@ -697,9 +697,17 @@ CREATE TABLE notifications (
   title           text              NOT NULL,
   message         text              NOT NULL,
   is_read         boolean           NOT NULL DEFAULT false,
-  sent_at         timestamptz       NOT NULL DEFAULT now()
+  sent_at         timestamptz       NOT NULL DEFAULT now(),
+  -- [SRS] REQ-45 / EUC-31 (017, #46): the exact event, where opening it goes (in-app path only), when it was read
+  kind            text              NOT NULL DEFAULT 'general' CHECK (kind ~ '^[a-z_]+(\.[a-z_]+)?$' AND char_length(kind) <= 60),
+  link            text              CHECK (char_length(link) <= 300 AND link ~ '^/[^/\\]' AND link !~ '[[:space:]]'),
+  read_at         timestamptz,
+  CONSTRAINT notifications_read_at CHECK (is_read = (read_at IS NOT NULL)),
+  CONSTRAINT notifications_title_len CHECK (char_length(title) BETWEEN 1 AND 120),
+  CONSTRAINT notifications_message_len CHECK (char_length(message) BETWEEN 1 AND 500)
 );
 CREATE INDEX notifications_user_unread_idx ON notifications(user_id, sent_at DESC) WHERE NOT is_read;
+CREATE INDEX notifications_user_idx ON notifications (user_id, sent_at DESC);                     -- 017
 
 -- =====================================================================
 -- AI chatbot and search history

@@ -44,3 +44,15 @@ export function policyLines(snapshot) {
   if (shortest > 0) lines.push(`less than ${shortest} days before: no refund`)
   return lines
 }
+
+// 'YYYY-MM-DD' -> 'Sat 9 Jan 2027' (short, for notifications; same as to_char(date, 'Dy FMDD Mon YYYY') in SQL).
+export const shortDay = (day) =>
+  new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+    .format(new Date(`${day}T12:00:00Z`))
+    .replace(',', '')

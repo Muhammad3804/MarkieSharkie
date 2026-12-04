@@ -10,6 +10,7 @@ import { MAX_ADD_ON_QUANTITY, MIN_GUESTS, policyTiers, priceBooking, refundOnCan
 import * as repo from './repository.js'
 import { deliverQuietly, queueBookingEmails, retryBookingEmails } from './bookingEmails.js'
 import { REJECTED_PREFIX } from './format.js'
+import { notifyBookingEvent } from '../notifications/bookingNotices.js'
 
 // The booking engine (EUC-14, 15, 16, 24, SYS-01; docs/booking-engine.md, srs-alignment #1, #20, #38).
 //
@@ -196,7 +197,7 @@ async function createBookingTx(user, body) {
       await afterCommit(client, () => emitSlotChanges([booked])) // REQ-19 "update the calendar in real time"
       await repo.insertEvent(client, { bookingId, to: 'requested', actorId: user.id, actorRole: 'customer' })
       const emailIds = await queueBookingEmails(client, bookingId, 'requested')
-      // TODO(notifications, REQ-45): in-app notification; emit slot:updated after commit (Socket.io, REQ-16).
+      await notifyBookingEvent(client, bookingId, 'requested') // REQ-19 "notify the Venue Owner", REQ-45
       return { booking: await loadBooking(client, bookingId, { view: 'customer' }), emailIds }
     })
   } catch (err) {
@@ -410,6 +411,7 @@ export async function cancelBooking(user, bookingId, { reason }, { origin }) {
       reason,
     })
     const emailIds = await queueBookingEmails(client, bookingId, 'cancelled') // REQ-22 "owner notified"
+    await notifyBookingEvent(client, bookingId, 'cancelled')
     return { booking: await loadBooking(client, bookingId, { view: 'customer', origin }), emailIds }
   })
   await deliverQuietly(emailIds)
@@ -423,6 +425,7 @@ async function ownerTransition(user, bookingId, { origin }, change) {
     if (b.owner_id !== user.id) throw notFound()
     const kind = await change(client, b)
     const emailIds = await queueBookingEmails(client, bookingId, kind)
+    await notifyBookingEvent(client, bookingId, kind)
     return { booking: await loadBooking(client, bookingId, { view: 'owner', origin }), emailIds }
   })
   await deliverQuietly(emailIds)
