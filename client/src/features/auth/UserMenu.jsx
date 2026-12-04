@@ -69,6 +69,9 @@ export default function UserMenu({ user, onLogout }) {
               <Link to="/owner/bookings" onClick={() => setOpen(false)} className={itemClass}>
                 Booking requests
               </Link>
+              <Link to="/owner/calendar" onClick={() => setOpen(false)} className={itemClass}>
+                Calendar
+              </Link>
               <Link to="/owner/listings" onClick={() => setOpen(false)} className={itemClass}>
                 My listings
               </Link>

@@ -31,9 +31,9 @@ Protect the core differentiators first: booking engine (hold + no double booking
 - [ ] Embeddings pipeline + recommendations
 
 ## Phase 4: Booking engine (REQ-16 to REQ-23, EUC-13 to 17)  ← most important
-- [ ] Slots CRUD, block/unblock
-- [ ] Hold / release / expire job (done 2026-11-22), Socket.io live calendar (not yet: the calendar polls)
-- [ ] Book, owner confirm/reject, cancel (done 2026-11-22, #38), offline booking
+- [x] Slots generated from templates (#35), owner calendar + block/unblock (2026-12-04, #44)
+- [x] Hold / release / expire job (2026-11-22), Socket.io live calendar (2026-12-04, #44)
+- [x] Book, owner confirm/reject, cancel (2026-11-22, #38), offline booking (2026-12-04, #44)
 - [x] Concurrency tests from `docs/booking-engine.md` (`tests/bookings.test.js`)
 
 ## Phase 5: Quotations, payments, add-ons (REQ-24 to 26, 34, 35, EUC-18, 19, 24)

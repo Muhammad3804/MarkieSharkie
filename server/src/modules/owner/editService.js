@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { pool } from '../../db/pool.js'
-import { withTransaction } from '../../db/withTransaction.js'
+import { afterCommit, withTransaction } from '../../db/withTransaction.js'
+import { emitCalendarChanged } from '../../realtime/index.js'
 import { getStorage, keyFromUrl } from '../../integrations/storage.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
 import { logger } from '../../lib/logger.js'
@@ -742,6 +743,7 @@ export async function applyRevision(client, revision) {
   })
   if (calendarChanged) await edits.deleteFutureFreeSlots(client, venueId)
   await generateSlots(client, venueId, { days: SLOT_DAYS }) // new halls and new times; existing slots are skipped
+  await afterCommit(client, () => emitCalendarChanged(venueId)) // open calendars re-read (REQ-16)
   return { removedUrls }
 }
 

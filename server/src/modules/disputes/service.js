@@ -141,6 +141,13 @@ export async function openDispute(user, bookingId, { category, description, evid
     const booking = await repo.bookingParties(client, bookingId)
     const role = booking && partyRole(user, booking)
     if (!role) throw notFoundError('We couldn’t find that booking.')
+    // An offline booking (EUC-17) has no customer account on the platform: there is nobody to raise it with.
+    if (booking.source === 'offline')
+      throw new AppError(
+        409,
+        'NOT_DISPUTABLE',
+        'This booking was logged by the venue and has no customer account here, so problems with it can’t be reported on MarkieSharkie.',
+      )
     if (!DISPUTABLE.has(booking.status))
       throw new AppError(
         409,

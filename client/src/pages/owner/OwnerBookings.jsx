@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { confirmBooking, listOwnerBookings, rejectBooking } from '../../api/bookings.js'
+import { cancelOfflineBooking, confirmBooking, listOwnerBookings, rejectBooking } from '../../api/bookings.js'
 import { listMyListings } from '../../api/owner.js'
 import { openDisputesByBooking } from '../../api/disputes.js'
 import ReportProblemDialog from '../../features/disputes/ReportProblemDialog.jsx'
@@ -11,7 +11,7 @@ import { ToastProvider } from '../../features/admin/toast.jsx'
 import StatusBadge from '../../features/booking/StatusBadge.jsx'
 import { EVENT_TYPES } from '../../features/host/options.js'
 import { bookingReference, slotPreset } from '../../lib/booking.js'
-import { formatEventDate } from '../../lib/format.js'
+import { formatEventDate, todayKey } from '../../lib/format.js'
 import { formatAmount } from '../../lib/money.js'
 import { formatPkMobile } from '../../lib/phone.js'
 
@@ -103,9 +103,14 @@ function Inbox() {
           </h1>
           <p className="mt-1 text-[15px] text-muted-warm">Confirm or decline requests for your venues. Each slot is held for the customer until you decide.</p>
         </div>
-        <Button to="/owner/listings" variant="outline" className="min-h-11 px-5">
-          My listings
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button to="/owner/calendar" variant="outline" className="min-h-11 px-5">
+            Calendar
+          </Button>
+          <Button to="/owner/listings" variant="outline" className="min-h-11 px-5">
+            My listings
+          </Button>
+        </div>
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
@@ -186,6 +191,23 @@ function Inbox() {
 
       <ReportProblemDialog booking={reporting} otherSide="The customer" onClose={() => setReporting(null)} />
       <ConfirmDialog
+        open={dialog?.kind === 'cancel-offline'}
+        title={dialog && `Cancel ${dialog.booking.eventName || 'this offline booking'}?`}
+        body="You logged this booking yourself. Cancelling frees the slot for customers again."
+        confirmLabel="Cancel booking"
+        tone="danger"
+        field={{ label: 'Reason', required: true, minLength: 5, tooShort: 'Write at least 5 characters.', hint: 'Kept with the booking, e.g. “Client called to cancel.”' }}
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          try {
+            await cancelOfflineBooking(dialog.booking.bookingId, reason)
+          } finally {
+            reload()
+          }
+          return `${bookingReference(dialog.booking.bookingId)} cancelled. The slot is free again.`
+        }}
+      />
+      <ConfirmDialog
         open={dialog?.kind === 'confirm'}
         title={dialog && `Confirm ${dialog.booking.eventName || 'this booking'}?`}
         body={dialog && `${formatEventDate(dialog.booking.date)}, ${slotPreset(dialog.booking.slot).label}, ${dialog.booking.hallName}. ${dialog.booking.guestCount} guests, ${formatAmount(dialog.booking.totalAmount, 'Rs.')}. The customer sees it as confirmed and can send invitations.`}
@@ -228,6 +250,8 @@ function Inbox() {
 function InboxCard({ booking: b, problem, onReport, onAction }) {
   const slot = slotPreset(b.slot)
   const open = b.status === 'requested' || b.status === 'held'
+  const offline = b.source === 'offline' // EUC-17: logged by the owner, no customer account
+  const canCancelOffline = offline && b.status === 'confirmed' && b.date > todayKey()
   const created = b.events?.[0]?.at ?? b.createdAt
   return (
     <li className="min-w-0 rounded-3xl border border-line bg-white p-5 sm:p-6">
@@ -238,7 +262,10 @@ function InboxCard({ booking: b, problem, onReport, onAction }) {
             {b.venueName} · {b.hallName}
           </p>
         </div>
-        <StatusBadge booking={b} />
+        <div className="flex flex-wrap items-center gap-2">
+          {offline && <span className="rounded-full bg-info-bg px-2.5 py-0.5 text-[12px] font-semibold text-info">Offline</span>}
+          <StatusBadge booking={b} />
+        </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 text-[14px] sm:grid-cols-4">
         <div>
@@ -301,7 +328,7 @@ function InboxCard({ booking: b, problem, onReport, onAction }) {
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <span className="mr-auto text-[13px] text-muted-warm">
           Ref <span className="font-semibold tabular-nums text-ink">{bookingReference(b.bookingId)}</span>
-          {created && ` · requested ${stamp.format(new Date(created))}`}
+          {created && ` · ${offline ? 'logged' : 'requested'} ${stamp.format(new Date(created))}`}
         </span>
         {open && (
           <>
@@ -313,8 +340,14 @@ function InboxCard({ booking: b, problem, onReport, onAction }) {
             </Button>
           </>
         )}
-        {/* REQ-48: the owner can report a problem with a confirmed, past or cancelled booking too. */}
-        {problem ? (
+        {canCancelOffline && (
+          <Button variant="outline" onClick={() => onAction('cancel-offline')} className="min-h-11 px-4">
+            Cancel booking<span className="sr-only"> {bookingReference(b.bookingId)}</span>
+          </Button>
+        )}
+        {/* REQ-48: the owner can report a problem with a confirmed, past or cancelled booking too (not an offline one:
+            there is no customer account on the other side). */}
+        {offline ? null : problem ? (
           <Link to={`/disputes/${problem.id}`} className={secondaryButton}>
             {problem.raisedByYou ? 'View reported problem' : 'Problem reported by the customer'}
             <span className="sr-only"> for {bookingReference(b.bookingId)}</span>

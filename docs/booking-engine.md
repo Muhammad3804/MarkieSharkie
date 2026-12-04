@@ -102,9 +102,9 @@ Three ways, all needed:
 
 ## Owner actions
 
-- **Block/unblock** (REQ-17, EUC-13): lock slot row; only `available -> blocked` and `blocked -> available`.
+- **Block/unblock** (REQ-17, EUC-13, built 2026-12-04, srs-alignment #44): lock slot row; only `available -> blocked` and `blocked -> available`. Booked → 409 `SLOT_BOOKED` (EUC-13 3.1), held → 409 `SLOT_HELD`, past → `PAST_DATE`; an expired hold counts as available; repeating a block / unblock changes nothing (`changed: false`). `bookings/ownerCalendar.js`, `GET /owner/venues/:id/calendar`, `POST /owner/slots/:slotId/block|unblock`.
 - **Confirm/reject request** (REQ-21, EUC-15, built 2026-11-22): lock slot, then booking. Confirm = `requested → confirmed` (srs-alignment #38: booking `held` waits for payments). Reject = `cancelled`, `closed_as = 'rejected'`, reason required ("Rejected by the venue: …"), slot `available`. The customer is emailed (confirmed / declined, srs-alignment #43). TODO(REQ-45): in-app notification.
-- **Offline booking** (REQ-23, EUC-17): lock slot; must be `available` (EUC-17 6.1 otherwise 409 "slot taken, pick another"); insert booking `source='offline'`, `status='confirmed'`, `client_name`, `client_phone`; slot `booked`.
+- **Offline booking** (REQ-23, EUC-17, built 2026-12-04): lock slot; must be `available` (EUC-17 6.1 otherwise 409 `SLOT_TAKEN` with alternatives; blocked → `SLOT_BLOCKED`); guests ≤ hall capacity; insert booking `source='offline'`, `status='confirmed'`, `client_name`, `client_phone`, optional agreed `total_amount`; slot `booked`; event actor `venue_owner`. `POST /owner/bookings/offline`. The owner can cancel it before the event date (`POST /owner/bookings/:id/cancel`, offline only, #44).
 - **Deactivated venue** (REQ-5, srs-alignment #35): `venues.is_active = false` -> no new holds, requests or
   quotations (check it with the venue row locked). Confirmed bookings stay valid; requested / held ones stay with the
   owner to accept or reject (they are not cancelled automatically).
@@ -162,6 +162,16 @@ job also runs `retryBookingEmails`: unsent rows, backoff 2 min × attempts, at m
 | customer cancels | cancelled: recorded refund | cancelled: refund to return |
 | request expires (job) | expired | expired |
 | event completed (job) | completed | completed |
+
+## Real-time (built 2026-12-04, srs-alignment #44)
+
+`server/src/realtime/index.js`. Every slot change emits `slot:updated` to room `venue:<id>` **after COMMIT**: services
+call `afterCommit(client, () => emitSlotChanges(rows))` inside the transaction (`db/withTransaction.js`; dropped on
+rollback, run right away on the pool). Emitted by hold (and the customer's other released holds), release, book,
+cancel, decline, the release job, block, unblock, offline booking and its cancel. Slot rebuilds (owner edit, approval)
+emit `calendar:changed`. A customer's holds are released when their last socket has been gone 45 s (REQ-18). Client:
+`client/src/lib/socket.js` (one connection for the visit) + `features/booking/useVenueLive.js`; the venue page and
+the owner calendar re-read on events and poll only while disconnected.
 
 ## Tests that must exist
 

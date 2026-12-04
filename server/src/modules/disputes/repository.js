@@ -57,7 +57,7 @@ export async function findFile(db, { disputeId, fileId }) {
 // Who the two parties of a booking are, and whether it can be disputed.
 export async function bookingParties(db, bookingId) {
   const { rows } = await db.query(
-    `SELECT b.booking_id, b.status, b.customer_id, v.owner_id, v.name AS venue_name
+    `SELECT b.booking_id, b.status, b.source, b.customer_id, v.owner_id, v.name AS venue_name
        FROM bookings b JOIN venues v ON v.venue_id = b.venue_id
       WHERE b.booking_id = $1`,
     [bookingId],

@@ -10,7 +10,8 @@ import { todayKey } from '../lib/format.js'
 //   GET    /api/venues/:id/availability   slots per hall (expired holds read as available; heldByMe for my hold)
 //   POST   /api/slots/:slotId/hold        DELETE /api/slots/:slotId/hold
 //   POST   /api/bookings                  GET /api/bookings   GET /api/bookings/:id   POST /api/bookings/:id/cancel
-//   GET    /api/owner/bookings            POST /api/owner/bookings/:id/confirm | reject
+//   GET    /api/owner/bookings            POST /api/owner/bookings/:id/confirm | reject | cancel (offline)
+//   POST   /api/owner/bookings/offline    GET /api/owner/venues/:id/calendar   POST /api/owner/slots/:id/block | unblock
 
 export class BookingError extends Error {
   // code: SLOT_UNAVAILABLE | SLOT_TAKEN | HOLD_EXPIRED | PAST_DATE | VALIDATION | NOT_FOUND | INVALID_TRANSITION | UNAUTHENTICATED
@@ -204,6 +205,67 @@ export async function confirmBooking(bookingId) {
 export async function rejectBooking(bookingId, reason) {
   try {
     const { booking } = await apiFetch(`/owner/bookings/${encodeURIComponent(bookingId)}/reject`, { method: 'POST', body: { reason } })
+    return toBooking(booking)
+  } catch (error) {
+    return rethrow(error)
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Venue owner: calendar (EUC-13) and offline bookings (EUC-17)
+
+// GET /api/owner/venues/:id/calendar -> { venue, today, from, to, halls: [{ hallId, name, capacity }],
+//   slots: [{ slotId, hallId, date, startTime, endTime, slot, status, heldUntil, isPast, booking }] }
+export async function getOwnerCalendar(venueId, { from, to }) {
+  const params = new URLSearchParams({ from, to })
+  const data = await apiFetch(`/owner/venues/${encodeURIComponent(venueId)}/calendar?${params}`)
+  return { ...data, slots: data.slots.map((s) => ({ ...s, slot: toSlot(s.slotType) })) }
+}
+
+// REQ-17. -> { slotId, status, changed }. Errors: SLOT_BOOKED (EUC-13 3.1), SLOT_HELD, NOT_BLOCKED, PAST_DATE.
+export async function blockSlot(slotId) {
+  try {
+    return await apiFetch(`/owner/slots/${encodeURIComponent(slotId)}/block`, { method: 'POST', body: {} })
+  } catch (error) {
+    return rethrow(error)
+  }
+}
+
+export async function unblockSlot(slotId) {
+  try {
+    return await apiFetch(`/owner/slots/${encodeURIComponent(slotId)}/unblock`, { method: 'POST', body: {} })
+  } catch (error) {
+    return rethrow(error)
+  }
+}
+
+// REQ-23. form: { slotId, clientName, clientPhone, eventType, guestCount, eventName?, notes?, totalAmount? }.
+// Errors: SLOT_TAKEN (EUC-17 6.1, details = alternatives), SLOT_BLOCKED, PAST_DATE, VALIDATION (details = fieldErrors).
+export async function logOfflineBooking(form) {
+  try {
+    const { booking } = await apiFetch('/owner/bookings/offline', {
+      method: 'POST',
+      body: {
+        slotId: form.slotId,
+        clientName: form.clientName.trim(),
+        clientPhone: form.clientPhone.trim(),
+        eventType: form.eventType,
+        guestCount: Number(form.guestCount),
+        eventName: form.eventName.trim(),
+        notes: form.notes.trim(),
+        totalAmount: form.totalAmount.trim().replace(/,/g, '') || '0',
+      },
+    })
+    return toBooking(booking)
+  } catch (error) {
+    return rethrow(error)
+  }
+}
+
+// An offline booking the owner logged (srs-alignment #44).
+export async function cancelOfflineBooking(bookingId, reason) {
+  try {
+    const { booking } = await apiFetch(`/owner/bookings/${encodeURIComponent(bookingId)}/cancel`, { method: 'POST', body: { reason } })
     return toBooking(booking)
   } catch (error) {
     return rethrow(error)

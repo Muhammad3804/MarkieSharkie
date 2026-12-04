@@ -3,12 +3,15 @@ import { env } from './config/env.js' // validates env first; exits with a clear
 import { createApp } from './app.js'
 import { startBookingJobs } from './modules/bookings/jobs.js'
 import { startVenueJobs } from './modules/venues/jobs.js'
+import { releaseHoldsOfCustomer } from './modules/bookings/service.js'
+import { attachRealtime, closeRealtime } from './realtime/index.js'
 import { pool } from './db/pool.js'
 import { logger } from './lib/logger.js'
 
 const app = createApp()
 const server = http.createServer(app)
-// Socket.io (live availability, docs/architecture.md "Real-time") and node-cron jobs attach here in Phase 4.
+// Socket.io: live availability (REQ-16, docs/architecture.md "Real-time"), same origin rule as the REST API.
+attachRealtime(server, { corsOrigin: env.clientOrigin, onCustomerGone: releaseHoldsOfCustomer })
 
 server.listen(env.port, async () => {
   logger.info({ port: env.port, nodeEnv: env.nodeEnv }, `MarkieSharkie API listening on http://localhost:${env.port}`)
@@ -27,10 +30,13 @@ function shutdown(signal) {
   shuttingDown = true
   logger.info({ signal }, 'shutting down')
   setTimeout(() => process.exit(1), 10_000).unref()
-  server.close(async () => {
-    await pool.end().catch(() => {})
-    process.exit(0)
-  })
+  // closeRealtime also closes the HTTP server (Socket.io owns it once attached).
+  closeRealtime()
+    .catch(() => {})
+    .finally(async () => {
+      await pool.end().catch(() => {})
+      process.exit(0)
+    })
 }
 
 process.on('SIGINT', () => shutdown('SIGINT'))

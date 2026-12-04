@@ -81,11 +81,14 @@ markiesharkie/
 
 ## Real-time
 
-- Client joins `venue:<id>` when a venue calendar is open; leaves on unmount.
-- Server emits `slot:updated { slotId, venueId, status, heldUntil? }` after commit.
+**Built 2026-12-04** (`server/src/realtime/index.js`, `client/src/lib/socket.js`, srs-alignment #44).
+- Client emits `venue:watch` (ack `{ ok }`) when a venue calendar is open and `venue:unwatch` on unmount; the server
+  allows public venues and the owner's own.
+- Server emits `slot:updated { venueId, slotId, hallId, date, startTime, endTime, status, heldUntil }` after commit
+  (`afterCommit` in `db/withTransaction.js`), and `calendar:changed { venueId }` when slots are rebuilt.
 - Authenticated sockets also join `user:<userId>` for `notification:new`.
 - Socket auth: access token in the handshake `auth` field; verify the JWT the same way as HTTP.
-- On `disconnect`, release that user's active holds (REQ-18 "customer leaves").
+- On `disconnect`, once the customer has had no socket for 45 s, release their active holds (REQ-18 "customer leaves"; a reload keeps them).
 - Target: change visible to others in < 2 s (NFR-1).
 
 ## AI features

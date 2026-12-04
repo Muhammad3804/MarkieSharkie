@@ -565,6 +565,19 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-04: **EUC-13 Manage Availability Calendar + Socket.io live updates, EUC-17 Log Offline Booking (REQ-16,
+  REQ-17, REQ-18, REQ-20, REQ-23).** srs-alignment #44; no migration. Server: `socket.io` 4.8; `realtime/index.js`
+  (rooms, `venue:watch` access check, `slot:updated` / `calendar:changed`, holds released 45 s after a customer's last
+  socket goes); `afterCommit` in `db/withTransaction.js`; every slot change in the booking engine now returns its row
+  and emits after COMMIT; `bookings/ownerCalendar.js` with `GET /owner/venues/:id/calendar`,
+  `POST /owner/slots/:slotId/block|unblock`, `POST /owner/bookings/offline`, `POST /owner/bookings/:id/cancel`
+  (offline only); disputes refuse offline bookings; holding a blocked slot says so. Client: `socket.io-client`;
+  `lib/socket.js`, `useVenueLive`; the venue calendar re-reads on events (polls only while disconnected); new
+  `/owner/calendar` page (month grid, day panel: block / unblock / log offline booking / cancel it, Live badge) and
+  `OfflineBookingDialog` (EUC-17 6.1 alternatives); Offline badge + cancel in the owner inbox; Calendar in the user
+  menu. Tests: `owner-calendar.test.js` (13), `realtime.test.js` (8, real sockets), `after-commit.test.js` (4).
+  Browser check at 1512 and 375 px: a visitor's page updated 0.4 s after the owner blocked a slot.
+
 - 2026-12-04: **Fix: pg "client is already executing a query" deprecation (throws in pg 9).** `Promise.all` of
   several queries on one transaction client (owner edits via `loadVenueBundle`, `loadBooking`, `alternatives`,
   dispute `details`). New `src/db/queryAll.js`: parallel on the pool, one at a time on a client; used by those four.
@@ -943,6 +956,8 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ### Gaps and stubs
 
+- Socket.io runs in one API process (fine for the FYP); more instances would need the Redis adapter and sticky
+  sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
 - REQ-45 in-app notifications (list + mark as read) are not built; booking events are emailed only (#43). The
   `notifications` table exists (ERD) but nothing writes to it yet.
 - Server auth gaps: `/auth/login` has no `remember` (client workaround above); no OAuth (srs-alignment #22 is

@@ -11,10 +11,20 @@ const NETWORK_MESSAGE = 'We can’t reach MarkieSharkie right now. Check your co
 const GENERIC_MESSAGE = 'Something went wrong. Please try again.'
 
 let accessToken = null
+// Told when the session starts or ends (null <-> token), not on every refresh: the live-updates socket reconnects
+// with the new identity (lib/socket.js).
+const sessionListeners = new Set()
 export const setAccessToken = (token) => {
+  const wasSignedIn = accessToken !== null
   accessToken = token || null
+  if (wasSignedIn !== (accessToken !== null)) sessionListeners.forEach((listener) => listener())
 }
 export const hasAccessToken = () => accessToken !== null
+export const getAccessToken = () => accessToken
+export function onSessionChange(listener) {
+  sessionListeners.add(listener)
+  return () => sessionListeners.delete(listener)
+}
 
 export class ApiError extends Error {
   constructor({ status, code, message, fieldErrors = {}, details }) {

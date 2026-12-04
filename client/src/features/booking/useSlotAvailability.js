@@ -3,10 +3,12 @@ import { getVenueSlots } from '../../api/bookings.js'
 import { SLOT_PRESETS } from '../../lib/booking.js'
 import { addDays, addMonths, monthOf, monthStart } from '../../lib/days.js'
 import { todayKey } from '../../lib/format.js'
+import { useVenueLive } from './useVenueLive.js'
 
 // Live slot status for one venue from GET /api/venues/:id/availability (the server keeps slots ~60 days ahead).
-// Refetches every 20 s, when the tab regains focus and when my hold runs out, so a slot another customer books or
-// holds turns taken without a refresh (REQ-16). TODO(realtime): Socket.io `slot:updated` replaces the polling.
+// Re-reads when the server says a slot changed (Socket.io slot:updated / calendar:changed, REQ-16), when the tab
+// regains focus and when my hold runs out, so a slot another customer books or holds turns taken without a refresh.
+// While the live connection is down it falls back to reading every 20 s.
 // A day with no slots (not open for booking yet) is 'closed'.
 //
 // Returns { status: loading|ready|error, today, reload, slotStatus(hallId, date, slot), dayState(date) }.
@@ -22,8 +24,10 @@ export function useSlotAvailability(venue) {
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
+  const live = useVenueLive(venue.id, reload)
+
   useEffect(() => {
-    const timer = setInterval(reload, 20_000)
+    const timer = live ? null : setInterval(reload, 20_000)
     const onFocus = () => document.visibilityState === 'visible' && reload()
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
@@ -32,7 +36,7 @@ export function useSlotAvailability(venue) {
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', onFocus)
     }
-  }, [reload])
+  }, [reload, live])
 
   useEffect(() => {
     let cancelled = false

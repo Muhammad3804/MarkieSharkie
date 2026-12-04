@@ -28,6 +28,16 @@ info:
     - Inactivity is measured from the last refresh, so refresh while the user is active, not only after a 401.
     - SameSite=Strict means the API and the PWA must be served from the same site in production
       (e.g. `app.example.pk` + `api.example.pk`, or the API behind a rewrite on the PWA's domain).
+
+    **Live availability (Socket.io, REQ-16, NFR-1)** on the same host and origin rule as this API.
+    - Connect with `auth: { token: <access token> }` (optional; without it you connect as a visitor).
+    - `emit('venue:watch', venueId, ack)` joins a venue's room: any approved, active venue, or your own venue in any
+      state. `ack` gets `{ ok: true }` or `{ ok: false, reason: BAD_VENUE | NOT_FOUND | TOO_MANY | ERROR }` (10 venues max).
+      `emit('venue:unwatch', venueId)` leaves it.
+    - `slot:updated { venueId, slotId, hallId, date, startTime, endTime, status, heldUntil }` after every committed slot
+      change (hold, release, booking, cancel, decline, expiry, block, unblock, offline booking). Never says who.
+    - `calendar:changed { venueId }`: slots were added or removed (owner edit, approval); read the calendar again.
+    - A customer's holds are released when their last connection has been gone for 45 s (REQ-18 "leaves").
   contact:
     name: MarkieSharkie team
 servers:
@@ -1018,6 +1028,181 @@ paths:
           content:
             application/json:
               schema: { type: object, properties: { booking: { $ref: '#/components/schemas/Booking' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/bookings/offline:
+    post:
+      tags: [Bookings]
+      operationId: createOfflineBooking
+      summary: 'Log a booking made outside the platform (EUC-17, REQ-23)'
+      description: |
+        Locks the slot; it must still be free (EUC-17 6.1: 409 `SLOT_TAKEN` with `details.alternatives`, or
+        `SLOT_BLOCKED` if the owner blocked it). Saved as `source: offline`, `status: confirmed`; the slot becomes
+        booked and `slot:updated` is sent. Guests must fit the hall. `totalAmount` is recorded only (REQ-25).
+      x-srs: [REQ-23, REQ-20, EUC-17, SYS-01]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slotId, clientName, clientPhone, eventType, guestCount]
+              properties:
+                slotId: { type: string, format: uuid }
+                clientName: { type: string, minLength: 2, maxLength: 60 }
+                clientPhone: { type: string, description: '03XX-XXXXXXX or +92 3XX XXXXXXX; stored +923XXXXXXXXX' }
+                eventType: { type: string }
+                guestCount: { type: integer, minimum: 1, maximum: 20000 }
+                eventName: { type: string, maxLength: 80, description: empty or at least 3 characters }
+                notes: { type: string, maxLength: 500 }
+                totalAmount: { type: string, example: '250000', description: rupees, up to 2 decimals; default 0 }
+      responses:
+        '201':
+          description: Logged; the slot is booked.
+          content:
+            application/json:
+              schema: { type: object, properties: { booking: { $ref: '#/components/schemas/Booking' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/bookings/{id}/cancel:
+    post:
+      tags: [Bookings]
+      operationId: cancelOfflineBooking
+      summary: 'Cancel an offline booking the owner logged (srs-alignment #44)'
+      description: Offline bookings only (`NOT_OFFLINE` otherwise), confirmed, before the event date. Frees the slot.
+      x-srs: [REQ-23, EUC-17]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              {
+                type: object,
+                required: [reason],
+                properties: { reason: { type: string, minLength: 5, maxLength: 500 } },
+              }
+      responses:
+        '200':
+          description: Cancelled (closedAs cancelled); the slot is free.
+          content:
+            application/json:
+              schema: { type: object, properties: { booking: { $ref: '#/components/schemas/Booking' } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/venues/{id}/calendar:
+    get:
+      tags: [Bookings]
+      operationId: getOwnerCalendar
+      summary: "The owner's time-slot calendar for one venue, with bookings (EUC-13 steps 1-2)"
+      description: |
+        Every hall and slot between `from` and `to` (default today to +30 days, at most 92 days). Status is available,
+        held, booked or blocked (an expired hold reads as available). Booked slots carry their booking (reference,
+        status, source online/offline, event, guests, party name). Who holds a slot is never shown.
+      x-srs: [REQ-16, REQ-17, EUC-13]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: from, schema: { type: string, format: date } }
+        - { in: query, name: to, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: The calendar.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  venue: { type: object }
+                  today: { type: string, format: date }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  halls: { type: array, items: { type: object } }
+                  slots: { type: array, items: { type: object } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/slots/{slotId}/block:
+    post:
+      tags: [Bookings]
+      operationId: blockSlot
+      summary: 'Block a free slot (EUC-13 step 3, REQ-17)'
+      description: '`SLOT_BOOKED` for a booked slot (EUC-13 3.1), `SLOT_HELD` while a customer holds it, `PAST_DATE`. Blocking a blocked slot changes nothing.'
+      x-srs: [REQ-17, EUC-13]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: slotId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Blocked (or already blocked).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slotId: { type: string, format: uuid }
+                  status: { type: string, enum: [available, held, booked, blocked] }
+                  changed: { type: boolean, description: false when the slot was already in that state }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/slots/{slotId}/unblock:
+    post:
+      tags: [Bookings]
+      operationId: unblockSlot
+      summary: 'Unblock a blocked slot (EUC-13 step 3)'
+      description: '`NOT_BLOCKED` for a held or booked slot; unblocking a free slot changes nothing.'
+      x-srs: [REQ-17, EUC-13]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: slotId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Available again (or already available).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  slotId: { type: string, format: uuid }
+                  status: { type: string, enum: [available, held, booked, blocked] }
+                  changed: { type: boolean, description: false when the slot was already in that state }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
@@ -4004,6 +4189,11 @@ components:
         - ALREADY_REPORTED
         - SLOT_UNAVAILABLE
         - SLOT_TAKEN
+        - SLOT_BOOKED
+        - SLOT_HELD
+        - SLOT_BLOCKED
+        - NOT_BLOCKED
+        - NOT_OFFLINE
         - HOLD_EXPIRED
         - PAST_DATE
         - INVALID_TRANSITION

@@ -7,13 +7,17 @@ import { validate } from '../../middleware/validate.js'
 import * as controller from './controller.js'
 import {
   bookingParamsSchema,
+  calendarQuerySchema,
   cancelBodySchema,
   createBookingSchema,
   emptyBodySchema,
   myBookingsQuerySchema,
+  offlineBookingSchema,
   ownerBookingsQuerySchema,
+  ownerCancelBodySchema,
   rejectBodySchema,
   slotParamsSchema,
+  venueParamsSchema,
 } from './schemas.js'
 
 // Mounted at /api. EUC-14, 15, 16, 24 (docs/booking-engine.md). Role here, ownership in the service.
@@ -80,6 +84,44 @@ export function bookingsRouter({ rateLimits }) {
     ...owner,
     validate({ params: bookingParamsSchema, body: rejectBodySchema }),
     asyncHandler(controller.reject),
+  )
+
+  // EUC-17 / REQ-23: log a booking made outside the platform; owner cancels it (offline only, srs-alignment #44).
+  router.post(
+    '/owner/bookings/offline',
+    writes,
+    ...owner,
+    validate({ body: offlineBookingSchema }),
+    asyncHandler(controller.createOffline),
+  )
+  router.post(
+    '/owner/bookings/:id/cancel',
+    writes,
+    ...owner,
+    validate({ params: bookingParamsSchema, body: ownerCancelBodySchema }),
+    asyncHandler(controller.cancelOffline),
+  )
+
+  // EUC-13 / REQ-16, REQ-17: the owner's slot calendar; block / unblock a slot.
+  router.get(
+    '/owner/venues/:id/calendar',
+    ...owner,
+    validate({ params: venueParamsSchema, query: calendarQuerySchema }),
+    asyncHandler(controller.calendar),
+  )
+  router.post(
+    '/owner/slots/:slotId/block',
+    writes,
+    ...owner,
+    validate({ params: slotParamsSchema, body: emptyBodySchema }),
+    asyncHandler(controller.block),
+  )
+  router.post(
+    '/owner/slots/:slotId/unblock',
+    writes,
+    ...owner,
+    validate({ params: slotParamsSchema, body: emptyBodySchema }),
+    asyncHandler(controller.unblock),
   )
   return router
 }

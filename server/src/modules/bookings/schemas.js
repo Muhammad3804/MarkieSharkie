@@ -67,3 +67,54 @@ export const ownerBookingsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(50).default(10),
   })
   .strict()
+
+// ---------------------------------------------------------------- EUC-13 calendar, EUC-17 offline booking
+
+const day = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-12-20.')
+  .refine((v) => !Number.isNaN(Date.parse(v)), 'Use a real date.')
+
+export const venueParamsSchema = z.object({ id: z.uuid({ error: 'Unknown venue.' }) }).strict()
+
+export const calendarQuerySchema = z
+  .object({ from: day.optional(), to: day.optional() })
+  .strict()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, {
+    path: ['to'],
+    message: 'The end date must be after the start date.',
+  })
+
+// REQ-23: date + time slot (the slot), client name, client phone, event type, guest count. The rest is optional.
+export const offlineBookingSchema = z
+  .object({
+    slotId: z.uuid({ error: 'Pick a date and time slot.' }),
+    clientName: z
+      .string({ error: 'Enter the client’s name.' })
+      .trim()
+      .min(2, 'Enter the client’s name (at least 2 characters).')
+      .max(60, 'Keep the name under 61 characters.'),
+    clientPhone: phoneSchema,
+    eventType: z.enum(EVENT_TYPES, { error: 'Pick the type of event.' }),
+    guestCount: z
+      .number({ error: 'Enter the number of guests as a whole number.' })
+      .int('Enter the number of guests as a whole number.')
+      .min(1, 'Enter at least 1 guest.')
+      .max(20000),
+    eventName: z
+      .string()
+      .trim()
+      .max(80, 'Keep the event name under 81 characters.')
+      .default('')
+      .refine((v) => v === '' || v.length >= 3, 'Give the event a name of at least 3 characters, or leave it empty.'),
+    notes: z.string().trim().max(500, 'Keep notes under 501 characters.').default(''),
+    // The amount agreed with the client, recorded only (REQ-25: nothing is paid through the platform).
+    totalAmount: z
+      .string()
+      .trim()
+      .regex(/^\d{1,10}(\.\d{1,2})?$/, 'Enter the amount in rupees, like 250000.')
+      .default('0'),
+  })
+  .strict()
+
+export const ownerCancelBodySchema = z.object({ reason: reason('a reason') }).strict()

@@ -1,5 +1,6 @@
 import { pool } from '../../db/pool.js'
-import { withTransaction } from '../../db/withTransaction.js'
+import { afterCommit, withTransaction } from '../../db/withTransaction.js'
+import { emitCalendarChanged } from '../../realtime/index.js'
 import { decideByThreshold, detectAiImage, detectorInfo, scorePercent } from '../../integrations/imageDetection.js'
 import { getStorage, keyFromUrl } from '../../integrations/storage.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
@@ -143,6 +144,7 @@ async function approveLocked(client, venue, adminId) {
   if (blockers.length) throw imagesNotReady(venue.name, blockers)
   await repo.approveVenue(client, { venueId: venue.venue_id, adminId })
   await generateSlots(client, venue.venue_id, { days: SLOT_DAYS })
+  await afterCommit(client, () => emitCalendarChanged(venue.venue_id))
   return queueVenueEmail(client, { venueId: venue.venue_id, kind: 'onboarded' })
 }
 

@@ -1,6 +1,7 @@
 import { env } from '../../config/env.js'
 import { pool } from '../../db/pool.js'
-import { withTransaction } from '../../db/withTransaction.js'
+import { afterCommit, withTransaction } from '../../db/withTransaction.js'
+import { emitSlotChanges } from '../../realtime/index.js'
 import { queryAll } from '../../db/queryAll.js'
 import { absolute } from '../venues/mappers.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
@@ -24,7 +25,7 @@ import { REJECTED_PREFIX } from './format.js'
 export const EXPIRED_REASON = 'Expired: the venue did not respond before the event date'
 export { REJECTED_PREFIX }
 export { bookingReference } from './format.js'
-const slotTypeOf = (startTime) => (startTime < '17:00' ? 'lunch' : 'dinner')
+export const slotTypeOf = (startTime) => (startTime < '17:00' ? 'lunch' : 'dinner')
 const iso = (value) => (value instanceof Date ? value.toISOString() : (value ?? null))
 const notFound = () => notFoundError('We couldn’t find that booking.')
 const unavailableVenue = () => notFoundError('This venue isn’t taking bookings right now.')
@@ -32,7 +33,7 @@ const invalidTransition = (status, action) =>
   new AppError(409, 'INVALID_TRANSITION', `This booking is ${status}, so it can’t be ${action}. Refresh the page.`)
 
 // A race lost at the database (unique active booking per slot / no overlapping slot) is a 409, not a 500.
-function mapRace(err) {
+export function mapRace(err) {
   if (err?.code === '23505' || err?.code === '23P01') {
     return new AppError(409, 'SLOT_TAKEN', 'Someone else just booked this slot. Pick another date, time or hall.')
   }
@@ -52,7 +53,11 @@ export async function holdSlot(user, slotId) {
     const free = slot.status === 'available' || (slot.status === 'held' && slot.hold_expired)
     if (!free && !mine) {
       const message =
-        slot.status === 'held' ? 'Someone else is booking this slot right now.' : 'This slot is already booked.'
+        slot.status === 'held'
+          ? 'Someone else is booking this slot right now.'
+          : slot.status === 'blocked'
+            ? 'The venue isn’t taking bookings for this slot.'
+            : 'This slot is already booked.'
       const alternatives = await repo.alternatives(client, {
         venueId: slot.venue_id,
         hallId: slot.hall_id,
@@ -61,11 +66,16 @@ export async function holdSlot(user, slotId) {
       })
       throw new AppError(409, 'SLOT_UNAVAILABLE', message, { alternatives })
     }
-    await repo.releaseOtherHolds(client, { customerId: user.id, venueId: slot.venue_id, exceptSlotId: slotId })
+    const released = await repo.releaseOtherHolds(client, {
+      customerId: user.id,
+      venueId: slot.venue_id,
+      exceptSlotId: slotId,
+    })
     // An own running hold is kept as it is (not extended), so the timer can't be reset forever.
-    const heldUntil = mine
-      ? slot.held_until
-      : await repo.setHold(client, { slotId, customerId: user.id, minutes: env.slotHoldMinutes })
+    const held = mine ? null : await repo.setHold(client, { slotId, customerId: user.id, minutes: env.slotHoldMinutes })
+    const heldUntil = held ? held.held_until : slot.held_until
+    // REQ-16 / REQ-18: everyone watching the venue sees the slot taken (and this customer's other hold freed).
+    await afterCommit(client, () => emitSlotChanges([...released, ...(held ? [held] : [])]))
     return {
       hold: {
         slotId,
@@ -84,8 +94,19 @@ export async function holdSlot(user, slotId) {
 export async function releaseHold(user, slotId) {
   await withTransaction(async (client) => {
     const slot = await repo.lockSlot(client, slotId)
-    if (slot?.status === 'held' && slot.held_by === user.id) await repo.setSlotStatus(client, slotId, 'available')
+    if (slot?.status === 'held' && slot.held_by === user.id) {
+      const freed = await repo.setSlotStatus(client, slotId, 'available')
+      await afterCommit(client, () => emitSlotChanges([freed]))
+    }
   })
+}
+
+// REQ-18 "customer leaves without confirming": the realtime layer calls this when a customer's last live connection
+// has been gone for its grace period. -> how many holds were released.
+export async function releaseHoldsOfCustomer(customerId) {
+  const freed = await repo.releaseHoldsOf(pool, customerId)
+  emitSlotChanges(freed)
+  return freed.length
 }
 
 // ---------------------------------------------------------------- book (REQ-19, REQ-20, EUC-14 steps 4-6, EUC-24)
@@ -171,7 +192,8 @@ async function createBookingTx(user, body) {
         hostPhone: body.hostPhone,
       })
       await repo.insertBookingAddOns(client, bookingId, price.addOns)
-      await repo.setSlotStatus(client, slot.slot_id, 'booked')
+      const booked = await repo.setSlotStatus(client, slot.slot_id, 'booked')
+      await afterCommit(client, () => emitSlotChanges([booked])) // REQ-19 "update the calendar in real time"
       await repo.insertEvent(client, { bookingId, to: 'requested', actorId: user.id, actorRole: 'customer' })
       const emailIds = await queueBookingEmails(client, bookingId, 'requested')
       // TODO(notifications, REQ-45): in-app notification; emit slot:updated after commit (Socket.io, REQ-16).
@@ -334,7 +356,7 @@ export async function listOwnerBookings(user, { status, venueId, page, pageSize 
 // ---------------------------------------------------------------- transitions (EUC-15, EUC-16)
 
 // Locks the slot, then the booking; settles it first (an expired request can't be confirmed).
-async function lockForChange(client, bookingId) {
+export async function lockForChange(client, bookingId) {
   const slotId = await repo.findSlotIdOfBooking(client, bookingId)
   if (!slotId) throw notFound()
   await repo.lockSlot(client, slotId)
@@ -365,7 +387,8 @@ export async function cancelBooking(user, bookingId, { reason }, { origin }) {
       refundPercent: refund.percent,
       refundAmount: refund.amount,
     })
-    await repo.setSlotStatus(client, b.slot_id, 'available')
+    const freed = await repo.setSlotStatus(client, b.slot_id, 'available')
+    await afterCommit(client, () => emitSlotChanges([freed]))
     await repo.insertEvent(client, {
       bookingId,
       from: b.status,
@@ -420,7 +443,8 @@ export const rejectBooking = (user, bookingId, { reason }, ctx) =>
       refundPercent: 0,
       refundAmount: '0.00',
     })
-    await repo.setSlotStatus(client, b.slot_id, 'available')
+    const freed = await repo.setSlotStatus(client, b.slot_id, 'available')
+    await afterCommit(client, () => emitSlotChanges([freed]))
     await repo.insertEvent(client, {
       bookingId,
       from: b.status,
@@ -438,6 +462,7 @@ export const rejectBooking = (user, bookingId, { reason }, ctx) =>
 // emails in the same statement), then any unsent booking emails delivered.
 export async function runBookingJobs() {
   const released = await repo.releaseExpiredHolds(pool)
+  emitSlotChanges(released) // already committed (one statement on the pool)
   const settled = await settle()
   const emails = await retryBookingEmails()
   return { released: released.length, ...settled, emails }

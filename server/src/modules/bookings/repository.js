@@ -5,6 +5,23 @@ import { queryAll } from '../../db/queryAll.js'
 
 // ---------------------------------------------------------------- slots and holds (REQ-16, REQ-18)
 
+// The columns every slot change returns, for the live calendar events (realtime/index.js slotEvent).
+const SLOT_ROW = `slot_id, venue_id, hall_id, to_char(date, 'YYYY-MM-DD') AS date,
+  to_char(start_time, 'HH24:MI') AS start_time, to_char(end_time, 'HH24:MI') AS end_time, status, held_until`
+
+const SET_HOLD_SQL = `UPDATE time_slots SET status = 'held', held_by = $2, held_until = now() + make_interval(mins => $3)
+      WHERE slot_id = $1 RETURNING ${SLOT_ROW}`
+const SET_SLOT_STATUS_SQL = `UPDATE time_slots SET status = $2, held_by = NULL, held_until = NULL WHERE slot_id = $1 RETURNING ${SLOT_ROW}`
+const RELEASE_OTHER_HOLDS_SQL = `UPDATE time_slots SET status = 'available', held_by = NULL, held_until = NULL
+      WHERE held_by = $1 AND venue_id = $2 AND status = 'held' AND slot_id <> $3
+     RETURNING ${SLOT_ROW}`
+const RELEASE_HOLDS_OF_SQL = `UPDATE time_slots SET status = 'available', held_by = NULL, held_until = NULL
+      WHERE held_by = $1 AND status = 'held'
+     RETURNING ${SLOT_ROW}`
+const RELEASE_EXPIRED_SQL = `UPDATE time_slots SET status = 'available', held_by = NULL, held_until = NULL
+      WHERE status = 'held' AND held_until <= now()
+     RETURNING ${SLOT_ROW}`
+
 export async function lockSlot(db, slotId) {
   const { rows } = await db.query(
     `SELECT slot_id, venue_id, hall_id, to_char(date, 'YYYY-MM-DD') AS date, to_char(start_time, 'HH24:MI') AS start_time,
@@ -17,38 +34,33 @@ export async function lockSlot(db, slotId) {
   return rows[0] ?? null
 }
 
+// -> the changed slot row (SLOT_ROW).
 export async function setHold(db, { slotId, customerId, minutes }) {
-  const { rows } = await db.query(
-    `UPDATE time_slots SET status = 'held', held_by = $2, held_until = now() + make_interval(mins => $3)
-      WHERE slot_id = $1 RETURNING held_until`,
-    [slotId, customerId, minutes],
-  )
-  return rows[0].held_until
+  const { rows } = await db.query(SET_HOLD_SQL, [slotId, customerId, minutes])
+  return rows[0]
 }
 
+// -> the changed slot row (SLOT_ROW).
 export async function setSlotStatus(db, slotId, status) {
-  await db.query(`UPDATE time_slots SET status = $2, held_by = NULL, held_until = NULL WHERE slot_id = $1`, [
-    slotId,
-    status,
-  ])
+  const { rows } = await db.query(SET_SLOT_STATUS_SQL, [slotId, status])
+  return rows[0]
 }
 
-// One running hold per customer per venue: placing a new one gives the others back.
+// One running hold per customer per venue: placing a new one gives the others back. -> the released rows.
 export async function releaseOtherHolds(db, { customerId, venueId, exceptSlotId }) {
-  await db.query(
-    `UPDATE time_slots SET status = 'available', held_by = NULL, held_until = NULL
-      WHERE held_by = $1 AND venue_id = $2 AND status = 'held' AND slot_id <> $3`,
-    [customerId, venueId, exceptSlotId],
-  )
+  const { rows } = await db.query(RELEASE_OTHER_HOLDS_SQL, [customerId, venueId, exceptSlotId])
+  return rows
+}
+
+// REQ-18 "customer leaves": every hold of a customer whose last live connection is gone. -> the released rows.
+export async function releaseHoldsOf(db, customerId) {
+  const { rows } = await db.query(RELEASE_HOLDS_OF_SQL, [customerId])
+  return rows
 }
 
 // The release job (REQ-18). The lazy check in lockSlot keeps correctness without it.
 export async function releaseExpiredHolds(db) {
-  const { rows } = await db.query(
-    `UPDATE time_slots SET status = 'available', held_by = NULL, held_until = NULL
-      WHERE status = 'held' AND held_until <= now()
-     RETURNING slot_id, venue_id`,
-  )
+  const { rows } = await db.query(RELEASE_EXPIRED_SQL)
   return rows
 }
 
@@ -348,4 +360,58 @@ export async function ownerCounts(db, ownerId) {
     [ownerId],
   )
   return rows[0]
+}
+
+// ---------------------------------------------------------------- owner calendar (EUC-13) and offline bookings (EUC-17)
+
+// The owner's venue, any approval state (ownership is checked by the service).
+export async function findVenueForCalendar(db, venueId) {
+  const { rows } = await db.query(
+    `SELECT venue_id, owner_id, name, approval_status, is_active FROM venues WHERE venue_id = $1`,
+    [venueId],
+  )
+  return rows[0] ?? null
+}
+
+export async function venueHalls(db, venueId) {
+  const { rows } = await db.query(
+    `SELECT hall_id, name, capacity FROM halls WHERE venue_id = $1 ORDER BY sort_order, created_at, hall_id`,
+    [venueId],
+  )
+  return rows
+}
+
+// Every slot between two dates (inclusive) with its active booking, for the owner. An expired hold reads as available
+// (REQ-18 lazy release). Who holds a slot is never returned; a booking's party is (the owner needs it).
+export async function ownerCalendarSlots(db, venueId, { from, to }) {
+  const { rows } = await db.query(
+    `SELECT t.slot_id, t.hall_id, to_char(t.date, 'YYYY-MM-DD') AS date,
+            to_char(t.start_time, 'HH24:MI') AS start_time, to_char(t.end_time, 'HH24:MI') AS end_time,
+            CASE WHEN t.status = 'held' AND t.held_until <= now() THEN 'available' ELSE t.status::text END AS status,
+            CASE WHEN t.status = 'held' AND t.held_until > now() THEN t.held_until END AS held_until,
+            (t.date < (now() AT TIME ZONE 'Asia/Karachi')::date) AS is_past,
+            b.booking_id, b.status AS booking_status, b.source, b.event_type, b.event_name, b.guest_count,
+            COALESCE(u.name, b.client_name) AS party_name
+       FROM time_slots t
+       JOIN halls h ON h.hall_id = t.hall_id
+       LEFT JOIN bookings b ON b.slot_id = t.slot_id AND b.status <> 'cancelled'
+       LEFT JOIN users u ON u.user_id = b.customer_id
+      WHERE t.venue_id = $1 AND t.date BETWEEN $2::date AND $3::date
+      ORDER BY t.date, t.start_time, h.sort_order, t.hall_id`,
+    [venueId, from, to],
+  )
+  return rows
+}
+
+// EUC-17 / REQ-23: confirmed straight away, source offline, the client's name and phone instead of an account.
+// No price snapshot or policy: the deal was made outside the platform; an agreed total can be recorded (or 0).
+export async function insertOfflineBooking(db, b) {
+  const { rows } = await db.query(
+    `INSERT INTO bookings (slot_id, venue_id, hall_id, event_type, guest_count, billable_guests, total_amount,
+                           client_name, client_phone, event_name, customer_notes, status, source)
+     VALUES ($1, $2, $3, $4::event_type, $5, $5, $6, $7, $8, $9, $10, 'confirmed', 'offline')
+     RETURNING booking_id`,
+    [b.slotId, b.venueId, b.hallId, b.eventType, b.guests, b.total, b.clientName, b.clientPhone, b.eventName, b.notes],
+  )
+  return rows[0].booking_id
 }
