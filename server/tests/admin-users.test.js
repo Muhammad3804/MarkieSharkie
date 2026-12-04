@@ -315,4 +315,36 @@ describe('safeguards', () => {
       code: 'LAST_ADMIN',
     })
   })
+
+  // Regression: guard() used to lock the target before the admins, so two admins acting on each other could deadlock
+  // (40P01 -> 500). Repeated with every pair of removing actions; each round must end with exactly one LAST_ADMIN.
+  it('mutual suspend / demote / delete races never deadlock (lock order)', async () => {
+    const agent = api()
+    const actions = {
+      suspend: (actor, target) => usersService.suspendUser(actor, target, REASON),
+      demote: (actor, target) => usersService.changeRole(actor, target, { role: 'customer', ...REASON }),
+      remove: (actor, target) => usersService.deleteUser(actor, target, REASON),
+    }
+    for (const [first, second] of [
+      ['suspend', 'suspend'],
+      ['suspend', 'demote'],
+      ['demote', 'remove'],
+      ['remove', 'remove'],
+      ['suspend', 'remove'],
+      ['demote', 'demote'],
+    ]) {
+      await pool.query(`UPDATE users SET is_active = false WHERE role = 'admin' AND is_active`)
+      const a = await signedIn(agent, 'admin')
+      const b = await signedIn(agent, 'admin')
+      const results = await Promise.allSettled([
+        actions[first](a.user.id, b.user.id),
+        actions[second](b.user.id, a.user.id),
+      ])
+      const refused = results.filter((r) => r.status === 'rejected').map((r) => r.reason.code)
+      expect(refused, `${first} vs ${second}`).toEqual(['LAST_ADMIN'])
+      expect(await count(`SELECT count(*) FROM users WHERE role = 'admin' AND is_active AND deleted_at IS NULL`)).toBe(
+        1,
+      )
+    }
+  })
 })

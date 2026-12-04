@@ -578,6 +578,29 @@ CREATE TABLE booking_add_ons (
   PRIMARY KEY (booking_id, add_on_id)
 );
 
+-- [SRS] REQ-19 / REQ-21 / REQ-22 "owner notified, customer gets confirmation" (016, #43): one email per booking event
+-- and recipient, at most once. Queued with the status change, sent after the commit, failures retried by the booking
+-- job. No address copied: read from users at send time (a deleted account is skipped).
+CREATE TABLE booking_emails (
+  email_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  booking_id   uuid        NOT NULL REFERENCES bookings(booking_id) ON DELETE CASCADE,
+  kind         text        NOT NULL
+    CHECK (kind IN ('requested', 'confirmed', 'declined', 'cancelled', 'expired', 'completed')),
+  audience     text        NOT NULL CHECK (audience IN ('customer', 'owner')),
+  recipient_id uuid        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  status       text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sent', 'failed', 'skipped')),
+  attempts     smallint    NOT NULL DEFAULT 0,
+  last_error   text        CHECK (char_length(last_error) <= 300),
+  sent_at      timestamptz,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  updated_at   timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT booking_emails_once UNIQUE (booking_id, kind, audience),
+  CONSTRAINT booking_emails_owner_kinds CHECK (audience = 'customer' OR kind NOT IN ('confirmed', 'declined')),
+  CONSTRAINT booking_emails_sent_at CHECK ((status = 'sent') = (sent_at IS NOT NULL))
+);
+CREATE INDEX booking_emails_retry_idx ON booking_emails (created_at) WHERE status IN ('pending', 'failed');
+CREATE TRIGGER booking_emails_updated_at BEFORE UPDATE ON booking_emails FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
 -- =====================================================================
 -- Quotations and payments
 -- =====================================================================

@@ -1,3 +1,5 @@
+import { queryAll } from '../../db/queryAll.js'
+
 // Booking engine SQL (EUC-14, 15, 16, 24, SYS-01, docs/booking-engine.md). Raw pg, $n parameters only.
 // Lock order everywhere: the slot row first, then the booking row (no deadlocks).
 
@@ -52,19 +54,21 @@ export async function releaseExpiredHolds(db) {
 
 // EUC-14 2.1: other free dates for the same hall and time, and other free halls at the same date and time.
 export async function alternatives(db, { venueId, hallId, date, startTime }) {
-  const [dates, halls] = await Promise.all([
-    db.query(
-      `SELECT to_char(t.date, 'YYYY-MM-DD') AS date FROM time_slots t
+  const [dates, halls] = await queryAll(db, [
+    () =>
+      db.query(
+        `SELECT to_char(t.date, 'YYYY-MM-DD') AS date FROM time_slots t
         WHERE t.hall_id = $1 AND t.start_time = $3::time AND t.date >= (now() AT TIME ZONE 'Asia/Karachi')::date AND t.date <> $2::date AND (t.status = 'available' OR (t.status = 'held' AND t.held_until <= now()))
         ORDER BY abs(t.date - $2::date), t.date LIMIT 3`,
-      [hallId, date, startTime],
-    ),
-    db.query(
-      `SELECT h.hall_id, h.name, h.capacity FROM time_slots t JOIN halls h ON h.hall_id = t.hall_id
+        [hallId, date, startTime],
+      ),
+    () =>
+      db.query(
+        `SELECT h.hall_id, h.name, h.capacity FROM time_slots t JOIN halls h ON h.hall_id = t.hall_id
         WHERE t.venue_id = $1 AND t.date = $3::date AND t.start_time = $4::time AND t.hall_id <> $2 AND (t.status = 'available' OR (t.status = 'held' AND t.held_until <= now()))
         ORDER BY h.sort_order`,
-      [venueId, hallId, date, startTime],
-    ),
+        [venueId, hallId, date, startTime],
+      ),
   ])
   return {
     dates: dates.rows.map((r) => r.date).sort(),
@@ -207,11 +211,17 @@ export async function setBookingStatus(db, bookingId, status) {
   await db.query('UPDATE bookings SET status = $2::booking_status WHERE booking_id = $1', [bookingId, status])
 }
 
-// The nightly jobs, also run lazily before reads and changes (docs/booking-engine.md "Scheduled jobs"):
-// requests the venue never answered expire after the event date; confirmed events become completed.
-export async function settleBookings(db, expiredReason) {
-  const expired = await db.query(
-    `WITH stale AS (
+// One booking_emails row per closed booking and recipient (customer when online, venue owner), in the same statement
+// as the change (srs-alignment #43; bookingEmails.js sends them). Constant SQL, no values.
+const QUEUE_SETTLED_EMAILS = (cte, kind) => `
+  INSERT INTO booking_emails (booking_id, kind, audience, recipient_id)
+  SELECT x.booking_id, '${kind}', a.audience, CASE a.audience WHEN 'customer' THEN b.customer_id ELSE v.owner_id END
+    FROM ${cte} x JOIN bookings b ON b.booking_id = x.booking_id JOIN venues v ON v.venue_id = b.venue_id
+   CROSS JOIN (VALUES ('customer'), ('owner')) AS a(audience)
+   WHERE CASE a.audience WHEN 'customer' THEN b.customer_id ELSE v.owner_id END IS NOT NULL
+  ON CONFLICT (booking_id, kind, audience) DO NOTHING`
+
+const SETTLE_EXPIRED_SQL = `WITH stale AS (
        SELECT b.booking_id, b.status, b.slot_id FROM bookings b JOIN time_slots s ON s.slot_id = b.slot_id
         WHERE b.status IN ('requested', 'held') AND s.date < (now() AT TIME ZONE 'Asia/Karachi')::date
         FOR UPDATE OF b SKIP LOCKED),
@@ -222,22 +232,28 @@ export async function settleBookings(db, expiredReason) {
        RETURNING b.booking_id, stale.status AS from_status, b.slot_id),
      freed AS (
        UPDATE time_slots t SET status = 'available', held_by = NULL, held_until = NULL
-         FROM closed WHERE t.slot_id = closed.slot_id)
+         FROM closed WHERE t.slot_id = closed.slot_id),
+     mail AS (${QUEUE_SETTLED_EMAILS('closed', 'expired')})
      INSERT INTO booking_events (booking_id, from_status, to_status, actor_role, reason)
      SELECT booking_id, from_status, 'cancelled', 'system', $1 FROM closed
-     RETURNING booking_id`,
-    [expiredReason],
-  )
-  const completed = await db.query(
-    `WITH done AS (
+     RETURNING booking_id`
+
+const SETTLE_COMPLETED_SQL = `WITH done AS (
        UPDATE bookings b SET status = 'completed'
          FROM time_slots s
         WHERE s.slot_id = b.slot_id AND b.status = 'confirmed' AND s.date < (now() AT TIME ZONE 'Asia/Karachi')::date
-       RETURNING b.booking_id)
+       RETURNING b.booking_id),
+     mail AS (${QUEUE_SETTLED_EMAILS('done', 'completed')})
      INSERT INTO booking_events (booking_id, from_status, to_status, actor_role, reason)
      SELECT booking_id, 'confirmed', 'completed', 'system', 'The event date has passed' FROM done
-     RETURNING booking_id`,
-  )
+     RETURNING booking_id`
+
+// The nightly jobs, also run lazily before reads and changes (docs/booking-engine.md "Scheduled jobs"):
+// requests the venue never answered expire after the event date; confirmed events become completed. Both queue
+// their emails in the same statement, so a crash can't lose them.
+export async function settleBookings(db, expiredReason) {
+  const expired = await db.query(SETTLE_EXPIRED_SQL, [expiredReason])
+  const completed = await db.query(SETTLE_COMPLETED_SQL)
   return { expired: expired.rowCount, completed: completed.rowCount }
 }
 

@@ -3,7 +3,7 @@
 Read this at the start of every session. Update it at the end of every task (changelog entry, plus Current state,
 Decisions and TODO if they changed) and commit it with the code.
 
-Last updated: 2026-11-22
+Last updated: 2026-12-04
 
 ## Current state
 
@@ -565,6 +565,24 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-04: **Fix: pg "client is already executing a query" deprecation (throws in pg 9).** `Promise.all` of
+  several queries on one transaction client (owner edits via `loadVenueBundle`, `loadBooking`, `alternatives`,
+  dispute `details`). New `src/db/queryAll.js`: parallel on the pool, one at a time on a client; used by those four.
+  `tests/query-all.test.js`; full suite passes with `NODE_OPTIONS=--throw-deprecation`.
+- 2026-12-04: **Fix: admin deadlock when two admins act on each other at once (REQ-47).** `usersService.guard()`
+  locked the target before the active admins, so mutual suspend / demote / delete could deadlock (40P01 -> 500
+  instead of 409 LAST_ADMIN); seen as a flaky `admin-users` test under full-suite load. Now every action that can
+  remove an admin locks all active admins first (ordered by id), then the target. New regression test repeats six
+  mutual-action pairs; verified it fails on the old code.
+- 2026-12-04: **Booking emails for every booking event, to both sides (REQ-19, REQ-21, REQ-22).** Migration **016**
+  (`booking_emails`, at most one per booking, event and recipient); srs-alignment #43. Customer: receipt, confirmed,
+  declined, cancelled (with the recorded refund), expired, completed. Owner: new request, cancelled, expired,
+  completed. Queued in the status change's transaction (the nightly settle in the same statement), sent after the
+  commit, retried by the 30 s booking job (backoff, max 5), never sent twice; deleted accounts skipped; only error
+  codes stored. New `bookings/bookingEmails.js`, `bookings/format.js`; mailer `bookingEmail` / `sendBookingEmail`
+  replace `sendBookingRequestEmail` (test outbox kind `booking_requested` + `audience`). 10 new tests in
+  `bookings.test.js`. No API or client changes. REQ-45 in-app notifications still not built.
+
 - 2026-11-23: **AI-image threshold gate and automatic owner emails (EUC-05, EUC-08, EUC-34, SYS-02).** Migration
   **015** (platform_settings threshold, AI check columns on media_uploads / venue_images with backfill and an insert
   trigger, venue_emails); srs-alignment #42 (deviation, supersedes #28). Server: `modules/settings/`
@@ -925,6 +943,8 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ### Gaps and stubs
 
+- REQ-45 in-app notifications (list + mark as read) are not built; booking events are emailed only (#43). The
+  `notifications` table exists (ERD) but nothing writes to it yet.
 - Server auth gaps: `/auth/login` has no `remember` (client workaround above); no OAuth (srs-alignment #22 is
   client-only now). The /admin pages still use mock data and have no /api/admin routes yet (server must check role)
 

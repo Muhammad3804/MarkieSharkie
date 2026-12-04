@@ -7,7 +7,7 @@ export function startBookingJobs({ intervalMs = 30_000 } = {}) {
   const tick = () =>
     runBookingJobs()
       .then((r) => {
-        if (r.released || r.expired || r.completed) logger.info(r, 'booking jobs')
+        if (r.released || r.expired || r.completed || r.emails) logger.info(r, 'booking jobs')
       })
       .catch((err) => logger.warn({ err: { message: err.message } }, 'booking jobs failed; will retry'))
   const timer = setInterval(tick, intervalMs)

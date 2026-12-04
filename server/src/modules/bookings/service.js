@@ -1,13 +1,14 @@
 import { env } from '../../config/env.js'
 import { pool } from '../../db/pool.js'
 import { withTransaction } from '../../db/withTransaction.js'
-import { sendBookingRequestEmail } from '../../integrations/mailer.js'
-import { logger } from '../../lib/logger.js'
+import { queryAll } from '../../db/queryAll.js'
 import { absolute } from '../venues/mappers.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
 import { validationError } from '../../lib/validation.js'
 import { MAX_ADD_ON_QUANTITY, MIN_GUESTS, policyTiers, priceBooking, refundOnCancel } from './pricing.js'
 import * as repo from './repository.js'
+import { deliverQuietly, queueBookingEmails, retryBookingEmails } from './bookingEmails.js'
+import { REJECTED_PREFIX } from './format.js'
 
 // The booking engine (EUC-14, 15, 16, 24, SYS-01; docs/booking-engine.md, srs-alignment #1, #20, #38).
 //
@@ -21,7 +22,8 @@ import * as repo from './repository.js'
 // are the last line of defence: a lost race is a 409, never a 500.
 
 export const EXPIRED_REASON = 'Expired: the venue did not respond before the event date'
-export const REJECTED_PREFIX = 'Rejected by the venue: '
+export { REJECTED_PREFIX }
+export { bookingReference } from './format.js'
 const slotTypeOf = (startTime) => (startTime < '17:00' ? 'lunch' : 'dinner')
 const iso = (value) => (value instanceof Date ? value.toISOString() : (value ?? null))
 const notFound = () => notFoundError('We couldn’t find that booking.')
@@ -88,50 +90,11 @@ export async function releaseHold(user, slotId) {
 
 // ---------------------------------------------------------------- book (REQ-19, REQ-20, EUC-14 steps 4-6, EUC-24)
 
-// The customer's receipt email (requested by the team, 2026-11-23). Sent after the commit; a mail problem is logged
-// (reference only, no personal data) and never affects the booking (NFR-2).
-const money = (amount) => `Rs. ${Number(amount).toLocaleString('en-US', { maximumFractionDigits: 0 })}`
-const longDay = (day) =>
-  new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T12:00:00Z`))
-const time12 = (hhmm) => {
-  const [h, m] = hhmm.split(':').map(Number)
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
-}
-export const bookingReference = (bookingId) => `MS-${bookingId.replace(/-/g, '').slice(0, 6).toUpperCase()}`
-
-async function emailBookingRequest(bookingId) {
-  const reference = bookingReference(bookingId)
-  try {
-    const row = await repo.findBooking(pool, bookingId)
-    if (!row?.customer_email) return
-    await sendBookingRequestEmail({
-      to: row.customer_email,
-      name: row.customer_name,
-      reference,
-      eventName: row.event_name,
-      venueName: row.venue_name,
-      hallName: row.hall_name,
-      eventDay: longDay(row.event_date),
-      timeRange: `${time12(row.start_time)} to ${time12(row.end_time)}`,
-      guests: row.guest_count,
-      total: money(row.total_amount),
-      advance: `${money(row.advance_due)} (${row.advance_percent}%), once the venue confirms`,
-      link: `${env.clientOrigin}/bookings`,
-    })
-  } catch (err) {
-    logger.warn({ err: { message: err.message }, reference }, 'booking request email not sent')
-  }
-}
-
+// EUC-14 / REQ-19: the request is saved, then the customer's receipt and the owner's "new request" email go out
+// after the commit (bookingEmails.js). A mail problem never affects the booking (NFR-2).
 export async function createBooking(user, body) {
-  const result = await createBookingTx(user, body)
-  await emailBookingRequest(result.booking.bookingId)
+  const { emailIds, ...result } = await createBookingTx(user, body)
+  await deliverQuietly(emailIds)
   return result
 }
 
@@ -210,8 +173,9 @@ async function createBookingTx(user, body) {
       await repo.insertBookingAddOns(client, bookingId, price.addOns)
       await repo.setSlotStatus(client, slot.slot_id, 'booked')
       await repo.insertEvent(client, { bookingId, to: 'requested', actorId: user.id, actorRole: 'customer' })
-      // TODO(notifications, REQ-19 / REQ-45): tell the owner; emit slot:updated after commit (Socket.io, REQ-16).
-      return { booking: await loadBooking(client, bookingId, { view: 'customer' }) }
+      const emailIds = await queueBookingEmails(client, bookingId, 'requested')
+      // TODO(notifications, REQ-45): in-app notification; emit slot:updated after commit (Socket.io, REQ-16).
+      return { booking: await loadBooking(client, bookingId, { view: 'customer' }), emailIds }
     })
   } catch (err) {
     throw mapRace(err)
@@ -294,7 +258,10 @@ function toBooking(row, addOns = [], events = null, { view }) {
 
 export async function loadBooking(db, bookingId, { view, origin = null }) {
   const row = await repo.findBooking(db, bookingId)
-  const [addOns, events] = await Promise.all([repo.bookingAddOns(db, [bookingId]), repo.bookingEvents(db, bookingId)])
+  const [addOns, events] = await queryAll(db, [
+    () => repo.bookingAddOns(db, [bookingId]),
+    () => repo.bookingEvents(db, bookingId),
+  ])
   const out = toBooking(row, addOns, events, { view })
   out.coverUrl = row.cover_url ? absolute(origin, row.cover_url) : null
   return out
@@ -379,7 +346,7 @@ async function lockForChange(client, bookingId) {
 
 // EUC-16 / REQ-22: the customer cancels before the event date. The refund is recorded from the policy snapshot.
 export async function cancelBooking(user, bookingId, { reason }, { origin }) {
-  return withTransaction(async (client) => {
+  const { emailIds, ...result } = await withTransaction(async (client) => {
     const b = await lockForChange(client, bookingId)
     if (b.customer_id !== user.id) throw notFound()
     if (!['requested', 'held', 'confirmed'].includes(b.status)) throw invalidTransition(b.status, 'cancelled')
@@ -407,17 +374,24 @@ export async function cancelBooking(user, bookingId, { reason }, { origin }) {
       actorRole: 'customer',
       reason,
     })
-    return { booking: await loadBooking(client, bookingId, { view: 'customer', origin }) }
+    const emailIds = await queueBookingEmails(client, bookingId, 'cancelled') // REQ-22 "owner notified"
+    return { booking: await loadBooking(client, bookingId, { view: 'customer', origin }), emailIds }
   })
+  await deliverQuietly(emailIds)
+  return result
 }
 
+// change() makes the transition and returns the email kind for the customer ('confirmed' | 'declined').
 async function ownerTransition(user, bookingId, { origin }, change) {
-  return withTransaction(async (client) => {
+  const { emailIds, ...result } = await withTransaction(async (client) => {
     const b = await lockForChange(client, bookingId)
     if (b.owner_id !== user.id) throw notFound()
-    await change(client, b)
-    return { booking: await loadBooking(client, bookingId, { view: 'owner', origin }) }
+    const kind = await change(client, b)
+    const emailIds = await queueBookingEmails(client, bookingId, kind)
+    return { booking: await loadBooking(client, bookingId, { view: 'owner', origin }), emailIds }
   })
+  await deliverQuietly(emailIds)
+  return result
 }
 
 // EUC-15 / REQ-21: confirm (requested -> confirmed directly; 'held' = awaiting advance waits for payments, #38).
@@ -432,6 +406,7 @@ export const confirmBooking = (user, bookingId, ctx) =>
       actorId: user.id,
       actorRole: 'venue_owner',
     })
+    return 'confirmed'
   })
 
 // EUC-15 3.1: reject with a reason; the slot is free again.
@@ -454,14 +429,18 @@ export const rejectBooking = (user, bookingId, { reason }, ctx) =>
       actorRole: 'venue_owner',
       reason,
     })
+    return 'declined'
   })
 
 // ---------------------------------------------------------------- jobs (REQ-18)
 
+// The 30 s job: expired holds back to available, stale requests expired, past events completed (both queue their
+// emails in the same statement), then any unsent booking emails delivered.
 export async function runBookingJobs() {
   const released = await repo.releaseExpiredHolds(pool)
   const settled = await settle()
-  return { released: released.length, ...settled }
+  const emails = await retryBookingEmails()
+  return { released: released.length, ...settled, emails }
 }
 
 export { MAX_ADD_ON_QUANTITY }

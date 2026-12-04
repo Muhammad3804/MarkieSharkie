@@ -1,3 +1,5 @@
+import { queryAll } from '../../db/queryAll.js'
+
 // SQL only (docs/architecture.md "Layers"). Every function takes `db` (the pool or a transaction client) first.
 // Values always go through $n placeholders; the query texts are fixed strings (optional filters are `$n IS NULL OR`).
 //
@@ -158,29 +160,33 @@ export async function findVenueBase(db, venueId) {
 export async function loadVenueBundle(db, venueId, { publishedOnly = true } = {}) {
   const base = await findVenueBase(db, venueId)
   if (!base) return null
-  const [halls, images, menus, items, addOns, suite, templates, tiers, walkthroughs] = await Promise.all([
-    db.query('SELECT * FROM halls WHERE venue_id = $1 ORDER BY sort_order, created_at, hall_id', [venueId]),
-    db.query(
-      `SELECT i.*
+  const [halls, images, menus, items, addOns, suite, templates, tiers, walkthroughs] = await queryAll(db, [
+    () => db.query('SELECT * FROM halls WHERE venue_id = $1 ORDER BY sort_order, created_at, hall_id', [venueId]),
+    () =>
+      db.query(
+        `SELECT i.*
          FROM venue_images i
         WHERE i.venue_id = $1 AND (NOT $2::boolean OR i.is_published)
         ORDER BY i.sort_order, i.image_id`,
-      [venueId, publishedOnly],
-    ),
-    // Archived packages and add-ons (replaced or removed, kept for old bookings, migration 006) are never shown.
-    db.query('SELECT * FROM menu_packages WHERE venue_id = $1 AND archived_at IS NULL ORDER BY sort_order, menu_id', [
-      venueId,
-    ]),
-    db.query(
-      `SELECT mi.* FROM menu_items mi JOIN menu_packages m USING (menu_id)
+        [venueId, publishedOnly],
+      ),
+    () =>
+      // Archived packages and add-ons (replaced or removed, kept for old bookings, migration 006) are never shown.
+      db.query('SELECT * FROM menu_packages WHERE venue_id = $1 AND archived_at IS NULL ORDER BY sort_order, menu_id', [
+        venueId,
+      ]),
+    () =>
+      db.query(
+        `SELECT mi.* FROM menu_items mi JOIN menu_packages m USING (menu_id)
         WHERE m.venue_id = $1 AND m.archived_at IS NULL ORDER BY mi.sort_order, mi.item_id`,
-      [venueId],
-    ),
-    db.query('SELECT * FROM add_ons WHERE venue_id = $1 AND archived_at IS NULL ORDER BY type, add_on_id', [venueId]),
-    db.query('SELECT * FROM bridal_suites WHERE venue_id = $1', [venueId]),
-    db.query('SELECT * FROM venue_slot_templates WHERE venue_id = $1 ORDER BY start_time', [venueId]),
-    db.query('SELECT * FROM venue_cancellation_tiers WHERE venue_id = $1 ORDER BY from_days DESC', [venueId]),
-    db.query('SELECT * FROM walkthrough_assets WHERE venue_id = $1 ORDER BY uploaded_at', [venueId]),
+        [venueId],
+      ),
+    () =>
+      db.query('SELECT * FROM add_ons WHERE venue_id = $1 AND archived_at IS NULL ORDER BY type, add_on_id', [venueId]),
+    () => db.query('SELECT * FROM bridal_suites WHERE venue_id = $1', [venueId]),
+    () => db.query('SELECT * FROM venue_slot_templates WHERE venue_id = $1 ORDER BY start_time', [venueId]),
+    () => db.query('SELECT * FROM venue_cancellation_tiers WHERE venue_id = $1 ORDER BY from_days DESC', [venueId]),
+    () => db.query('SELECT * FROM walkthrough_assets WHERE venue_id = $1 ORDER BY uploaded_at', [venueId]),
   ])
   return {
     base,

@@ -94,17 +94,19 @@ export async function getUser(id) {
 }
 
 // Locks the target; refuses self-actions and actions that would leave no active admin.
+// Lock order matters: an action that can remove an admin locks every active admin FIRST (ordered by id), then the
+// target. Locking the target first deadlocked when two admins acted on each other at once (A held B and waited for
+// A, B held A and waited for B -> 40P01, a 500). With one order the second waits, then re-reads the admins after the
+// first commits and gets LAST_ADMIN.
 async function guard(client, actorId, targetId, { removesAdmin }) {
   if (actorId === targetId)
     throw new AppError(409, 'SELF_ACTION', 'You can’t do that to your own account. Ask another admin.')
+  const admins = removesAdmin ? await users.lockActiveAdmins(client) : null
   const target = await users.lockUser(client, targetId)
   if (!target) throw userNotFound()
   if (target.deleted_at) throw new AppError(409, 'INVALID_STATUS', 'This account has been deleted.')
-  if (target.role === 'admin' && removesAdmin) {
-    const admins = await users.lockActiveAdmins(client)
-    if (admins.includes(targetId) && admins.length <= 1)
-      throw new AppError(409, 'LAST_ADMIN', 'This is the last active admin. Add another admin first.')
-  }
+  if (target.role === 'admin' && removesAdmin && admins.includes(targetId) && admins.length <= 1)
+    throw new AppError(409, 'LAST_ADMIN', 'This is the last active admin. Add another admin first.')
   return target
 }
 

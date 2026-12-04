@@ -1,5 +1,6 @@
 import { pool } from '../../db/pool.js'
 import { withTransaction } from '../../db/withTransaction.js'
+import { queryAll } from '../../db/queryAll.js'
 import { env } from '../../config/env.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
 import { detectFileType, UPLOAD_RULES } from '../../lib/fileType.js'
@@ -191,9 +192,9 @@ export async function listMyDisputes(user, { status, page, pageSize }) {
 }
 
 async function details(db, row, { admin, user }) {
-  const [files, notes] = await Promise.all([
-    repo.disputeFiles(db, row.dispute_id),
-    repo.disputeNotes(db, row.dispute_id, { includeInternal: admin }),
+  const [files, notes] = await queryAll(db, [
+    () => repo.disputeFiles(db, row.dispute_id),
+    () => repo.disputeNotes(db, row.dispute_id, { includeInternal: admin }),
   ])
   return {
     files: files.map((f) => ({

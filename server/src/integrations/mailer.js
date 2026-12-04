@@ -135,63 +135,258 @@ export async function sendInvitationEmail({ to, ...fields }) {
   return { delivered: true }
 }
 
-// ---------------------------------------------------------------- bookings (EUC-14: the customer's receipt)
+// ---------------------------------------------------------------- bookings (REQ-19, REQ-21, REQ-22, srs-alignment #43)
 
-// "Your booking request was sent": what was booked, the price snapshot and what happens next.
-export function bookingRequestEmail({
-  name,
-  reference,
-  eventName,
-  venueName,
-  hallName,
-  eventDay,
-  timeRange,
-  guests,
-  total,
-  advance,
-  link,
-}) {
-  const subject = `Booking request sent: ${eventName || venueName} (${reference})`
-  const greeting = name ? `Hi ${name.split(' ')[0]},` : 'Hi,'
-  const rows = [
-    ['Reference', reference],
-    ['Venue', `${venueName}${hallName ? `, ${hallName}` : ''}`],
-    ['When', `${eventDay}, ${timeRange}`],
-    ['Guests', String(guests)],
-    ['Total', total],
-    ['Advance', advance],
-  ]
-  const text = [
-    greeting,
-    '',
-    `Your booking request${eventName ? ` for ${eventName}` : ''} has been sent to ${venueName}.`,
-    '',
-    ...rows.map(([k, v]) => `${k}: ${v}`),
-    '',
-    'The venue reviews it, usually within a day. Your slot stays reserved meanwhile. You can follow it in My bookings:',
-    link,
-    '',
-    'MarkieSharkie never takes payments: pay the advance to the venue directly once they confirm.',
-    '',
-    'MarkieSharkie',
-  ].join('\n')
-  const html = `<!doctype html>
+// One email per booking event and recipient (modules/bookings/bookingEmails.js queues and sends them):
+//   customer: requested (the receipt), confirmed, declined, cancelled, expired, completed
+//   owner:    requested (a new request to answer), cancelled, expired, completed
+// Plain language, the booking's facts and what happens next. Money is already formatted (strings, never float math).
+// Never: the customer's phone (it stays in the dashboard, NFR-8), anything internal, payment details (REQ-25).
+
+const firstName = (name) => (name ? `Hi ${name.split(' ')[0]},` : 'Hi,')
+const NO_PAYMENTS =
+  'MarkieSharkie never takes or sends payments: advances and refunds are settled with the venue directly.'
+
+function bookingLayout({ heading, paragraphs, rows, buttonLabel, link, footnote }) {
+  const rowHtml = rows.length
+    ? `<table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;margin:0 0 16px;font-size:14px">
+        ${rows.map(([k, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#6b5f63;width:110px;vertical-align:top">${escapeHtml(k)}</td><td style="padding:4px 0;font-weight:bold">${escapeHtml(v)}</td></tr>`).join('\n        ')}
+      </table>`
+    : ''
+  return `<!doctype html>
 <html lang="en"><body style="margin:0;padding:24px;background:#f6f3f1;font-family:Arial,Helvetica,sans-serif;color:#2b2326">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;padding:32px">
     <tr><td>
-      <p style="margin:0 0 8px;font-size:20px;font-weight:bold;color:#7a1631">Booking request sent</p>
-      <p style="margin:0 0 16px;font-size:15px">${escapeHtml(greeting)}</p>
-      <p style="margin:0 0 16px;font-size:15px">Your request${eventName ? ` for <strong>${escapeHtml(eventName)}</strong>` : ''} has been sent to ${escapeHtml(venueName)}.</p>
-      <table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;margin:0 0 16px;font-size:14px">
-        ${rows.map(([k, v]) => `<tr><td style="padding:4px 0;color:#6b5f63;width:90px">${escapeHtml(k)}</td><td style="padding:4px 0;font-weight:bold">${escapeHtml(v)}</td></tr>`).join('')}
-      </table>
-      <p style="margin:0 0 16px;font-size:14px">The venue reviews it, usually within a day. Your slot stays reserved meanwhile.</p>
-      <p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#7a1631;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:bold">See my bookings</a></p>
-      <p style="margin:0;font-size:13px;color:#6b5f63">MarkieSharkie never takes payments. Pay the advance to the venue directly once they confirm.</p>
+      <p style="margin:0 0 16px;font-size:20px;font-weight:bold;color:#7a1631">${escapeHtml(heading)}</p>
+      ${paragraphs
+        .slice(0, 2)
+        .map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.5">${escapeHtml(p)}</p>`)
+        .join('\n      ')}
+      ${rowHtml}
+      ${paragraphs
+        .slice(2)
+        .map((p) => `<p style="margin:0 0 16px;font-size:14px;line-height:1.5">${escapeHtml(p)}</p>`)
+        .join('\n      ')}
+      <p style="margin:0 0 24px"><a href="${escapeHtml(link)}" style="display:inline-block;background:#7a1631;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:12px;font-weight:bold">${escapeHtml(buttonLabel)}</a></p>
+      ${footnote ? `<p style="margin:0;font-size:13px;color:#6b5f63">${escapeHtml(footnote)}</p>` : ''}
     </td></tr>
   </table>
 </body></html>`
-  return { subject, text, html }
+}
+
+// paragraphs[0] is the greeting and [1] the headline sentence; both go above the facts table, the rest below it.
+function composeBookingEmail({ subject, heading, paragraphs, rows = [], buttonLabel, link, footnote = null }) {
+  const text = [
+    ...paragraphs.slice(0, 2).flatMap((p) => [p, '']),
+    ...(rows.length ? [...rows.map(([k, v]) => `${k}: ${v}`), ''] : []),
+    ...paragraphs.slice(2).flatMap((p) => [p, '']),
+    `${buttonLabel}: ${link}`,
+    '',
+    ...(footnote ? [footnote, ''] : []),
+    'MarkieSharkie',
+  ].join('\n')
+  return { subject, text, html: bookingLayout({ heading, paragraphs, rows, buttonLabel, link, footnote }) }
+}
+
+const label = (b) => b.eventName || b.venueName
+const placeRow = (b) => ['Venue', `${b.venueName}${b.hallName ? `, ${b.hallName}` : ''}`]
+const whenRow = (b) => ['When', `${b.eventDay}, ${b.timeRange}`]
+const refRow = (b) => ['Reference', b.reference]
+
+// What the recorded refund means, for whoever reads it.
+function refundLine(b, audience) {
+  if (!b.wasConfirmed) return 'The booking was never confirmed, so no advance was due and there is nothing to refund.'
+  if (!b.refund || Number(b.refund.amountValue) === 0)
+    return `Under the venue’s cancellation policy no refund is due this close to the event (${b.refund?.percent ?? 0}% of the advance).`
+  return audience === 'owner'
+    ? `Refund recorded: ${b.refund.amount} (${b.refund.percent}% of the advance), under your cancellation policy. Please return it to the customer directly.`
+    : `Refund recorded: ${b.refund.amount} (${b.refund.percent}% of the advance), under the venue’s cancellation policy. The venue returns it to you directly.`
+}
+
+const BOOKING_TEMPLATES = {
+  customer: {
+    // EUC-14: the receipt (kept from the first version, 2026-11-23).
+    requested: (b) =>
+      composeBookingEmail({
+        subject: `Booking request sent: ${label(b)} (${b.reference})`,
+        heading: 'Booking request sent',
+        paragraphs: [
+          firstName(b.name),
+          `Your booking request${b.eventName ? ` for ${b.eventName}` : ''} has been sent to ${b.venueName}.`,
+          'The venue reviews it, usually within a day. Your slot stays reserved meanwhile. We’ll email you when they confirm or decline.',
+        ],
+        rows: [
+          refRow(b),
+          placeRow(b),
+          whenRow(b),
+          ['Guests', String(b.guests)],
+          ['Total', b.total],
+          ['Advance', b.advance],
+        ],
+        buttonLabel: 'See my bookings',
+        link: b.link,
+        footnote: 'MarkieSharkie never takes payments. Pay the advance to the venue directly once they confirm.',
+      }),
+    // REQ-19 "customer gets confirmation" / REQ-21.
+    confirmed: (b) =>
+      composeBookingEmail({
+        subject: `Booking confirmed: ${label(b)} (${b.reference})`,
+        heading: 'Your booking is confirmed',
+        paragraphs: [
+          firstName(b.name),
+          `Good news: ${b.venueName} has confirmed your booking${b.eventName ? ` for ${b.eventName}` : ''}. The date is yours.`,
+          `Next step: pay the advance of ${b.advanceDue} to the venue directly and keep their receipt.`,
+          ...(b.policyLines.length
+            ? [
+                `If you need to cancel, the advance refund depends on how early you cancel: ${b.policyLines.join('; ')}.`,
+              ]
+            : []),
+        ],
+        rows: [
+          refRow(b),
+          placeRow(b),
+          whenRow(b),
+          ['Guests', String(b.guests)],
+          ['Total', b.total],
+          ['Advance', b.advance],
+        ],
+        buttonLabel: 'See my booking',
+        link: b.link,
+        footnote: NO_PAYMENTS,
+      }),
+    // EUC-15 3.1: the venue declined, with its reason.
+    declined: (b) =>
+      composeBookingEmail({
+        subject: `Booking request declined: ${label(b)} (${b.reference})`,
+        heading: 'The venue couldn’t accept your request',
+        paragraphs: [
+          firstName(b.name),
+          `${b.venueName} has declined your booking request${b.eventName ? ` for ${b.eventName}` : ''}.`,
+          ...(b.reason ? [`Their reason: “${b.reason}”`] : []),
+          'Nothing was owed for this request. You can look for another date or venue on MarkieSharkie.',
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'Find another venue',
+        link: b.exploreLink,
+      }),
+    // REQ-22: the customer's own cancellation, with the refund recorded from the policy snapshot.
+    cancelled: (b) =>
+      composeBookingEmail({
+        subject: `Booking cancelled: ${label(b)} (${b.reference})`,
+        heading: 'Your booking is cancelled',
+        paragraphs: [
+          firstName(b.name),
+          `You cancelled your booking${b.eventName ? ` for ${b.eventName}` : ''} at ${b.venueName}. The venue has been told.`,
+          ...(b.reason ? [`Your reason: “${b.reason}”`] : []),
+          refundLine(b, 'customer'),
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'See my bookings',
+        link: b.link,
+        footnote: NO_PAYMENTS,
+      }),
+    // The nightly job: the venue never answered before the event date.
+    expired: (b) =>
+      composeBookingEmail({
+        subject: `Booking request expired: ${label(b)} (${b.reference})`,
+        heading: 'Your booking request expired',
+        paragraphs: [
+          firstName(b.name),
+          `${b.venueName} didn’t confirm or decline your request${b.eventName ? ` for ${b.eventName}` : ''} before the event date, so it has closed.`,
+          'Nothing was owed for this request. Sorry it didn’t work out.',
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'Find another venue',
+        link: b.exploreLink,
+      }),
+    // The nightly job: a confirmed event's date has passed.
+    completed: (b) =>
+      composeBookingEmail({
+        subject: `Thanks for booking with MarkieSharkie: ${label(b)}`,
+        heading: 'We hope your event went well',
+        paragraphs: [
+          firstName(b.name),
+          `Your booking${b.eventName ? ` for ${b.eventName}` : ''} at ${b.venueName} is now marked as completed.`,
+          'If something went wrong with the venue, you can report a problem from the booking in My bookings.',
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'See my bookings',
+        link: b.link,
+      }),
+  },
+  owner: {
+    // REQ-19 "owner notified".
+    requested: (b) =>
+      composeBookingEmail({
+        subject: `New booking request: ${label(b)} on ${b.eventDay} (${b.reference})`,
+        heading: 'New booking request',
+        paragraphs: [
+          firstName(b.name),
+          `${b.customerName || 'A customer'} wants to book ${b.venueName}${b.eventName ? ` for ${b.eventName}` : ''}. The slot is reserved until you answer.`,
+          ...(b.notes ? [`Their note: “${b.notes}”`] : []),
+          'Please confirm or decline it from your bookings. If it isn’t answered before the event date it expires.',
+        ],
+        rows: [
+          refRow(b),
+          placeRow(b),
+          whenRow(b),
+          ['Guests', String(b.guests)],
+          ['Total', b.total],
+          ['Advance', b.advance],
+        ],
+        buttonLabel: 'Confirm or decline',
+        link: b.link,
+        footnote: 'The customer’s contact details are in the booking on your dashboard.',
+      }),
+    // REQ-22 "owner notified".
+    cancelled: (b) =>
+      composeBookingEmail({
+        subject: `Booking cancelled by the customer: ${label(b)} (${b.reference})`,
+        heading: 'A booking was cancelled',
+        paragraphs: [
+          firstName(b.name),
+          `${b.customerName || 'The customer'} cancelled their booking${b.eventName ? ` for ${b.eventName}` : ''} at ${b.venueName}. The slot is open for bookings again.`,
+          ...(b.reason ? [`Their reason: “${b.reason}”`] : []),
+          refundLine(b, 'owner'),
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'Open bookings',
+        link: b.link,
+        footnote: NO_PAYMENTS,
+      }),
+    expired: (b) =>
+      composeBookingEmail({
+        subject: `Booking request expired: ${label(b)} (${b.reference})`,
+        heading: 'A booking request expired',
+        paragraphs: [
+          firstName(b.name),
+          `The request from ${b.customerName || 'a customer'}${b.eventName ? ` for ${b.eventName}` : ''} wasn’t confirmed or declined before the event date, so it has closed. The customer has been told.`,
+          'Answering requests quickly helps customers and keeps your calendar accurate.',
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b)],
+        buttonLabel: 'Open bookings',
+        link: b.link,
+      }),
+    completed: (b) =>
+      composeBookingEmail({
+        subject: `Event completed: ${label(b)} (${b.reference})`,
+        heading: 'An event is completed',
+        paragraphs: [
+          firstName(b.name),
+          `The booking${b.eventName ? ` for ${b.eventName}` : ''} at ${b.venueName} is now marked as completed.`,
+        ],
+        rows: [refRow(b), placeRow(b), whenRow(b), ['Guests', String(b.guests)], ['Total', b.total]],
+        buttonLabel: 'Open bookings',
+        link: b.link,
+      }),
+  },
+}
+
+// -> { subject, text, html }. Throws on a kind / audience pair that has no email (a bug, never user input).
+export function bookingEmail({ kind, audience, ...fields }) {
+  const template = BOOKING_TEMPLATES[audience]?.[kind]
+  if (!template) throw new Error(`no booking email for ${audience} / ${kind}`)
+  return template(fields)
 }
 
 let bookingSender = null
@@ -200,18 +395,19 @@ export function setBookingEmailSender(fn) {
   bookingSender = fn
 }
 
-// Throws when it could not be sent; the booking service logs it and carries on (the booking is already saved).
-export async function sendBookingRequestEmail({ to, ...fields }) {
-  const message = bookingRequestEmail(fields)
-  if (bookingSender) return bookingSender({ to, ...message })
+// -> { delivered: true } | { delivered: false } (development without SMTP: recorded as skipped, not as sent).
+// Throws when it could not be sent; bookingEmails.js records the failure and the booking job retries it.
+export async function sendBookingEmail({ to, kind, audience, ...fields }) {
+  const message = bookingEmail({ kind, audience, ...fields })
+  if (bookingSender) return bookingSender({ to, kind, audience, ...message })
   if (env.isTest) {
-    testOutbox.push({ to, kind: 'booking_request', reference: fields.reference, ...message })
-    return { delivered: false }
+    testOutbox.push({ to, kind: `booking_${kind}`, audience, reference: fields.reference, ...message })
+    return { delivered: true } // the outbox is the delivery in tests
   }
   if (!env.mail.configured) {
     if (env.nodeEnv === 'development') {
       logger.info(
-        `[mail] SMTP is not configured (development only): booking request email ${fields.reference} not sent`,
+        `[mail] SMTP is not configured (development only): booking ${kind} email to the ${audience} (${fields.reference}) not sent`,
       )
       return { delivered: false }
     }

@@ -6,6 +6,8 @@ import { submitListing, useTempStorage } from './helpers/venues.js'
 import { setImageDetector } from '../src/integrations/imageDetection.js'
 import { settleVerifications } from '../src/modules/venues/imageVerification.js'
 import { runBookingJobs } from '../src/modules/bookings/service.js'
+import { deliverBookingEmail, retryBookingEmails } from '../src/modules/bookings/bookingEmails.js'
+import { policyLines } from '../src/modules/bookings/format.js'
 import { setBookingEmailSender, testOutbox } from '../src/integrations/mailer.js'
 
 // The booking engine (EUC-14, 15, 16, 24, SYS-01; docs/booking-engine.md, srs-alignment #38).
@@ -237,7 +239,7 @@ describe('POST /api/bookings (EUC-14, EUC-24)', () => {
     const v = await liveVenue()
     const c = await signedIn(v.agent, 'customer')
     const { booking } = await book(v, c)
-    const mail = testOutbox.filter((m) => m.kind === 'booking_request')
+    const mail = testOutbox.filter((m) => m.kind === 'booking_requested' && m.audience === 'customer')
     expect(mail).toHaveLength(1)
     expect(mail[0].to).toBe(c.body.email)
     expect(mail[0].subject).toMatch(/Booking request sent: Ali & Sara’s Walima \(MS-[0-9A-F]{6}\)/)
@@ -542,5 +544,227 @@ describe('roles and ownership', () => {
           .send({})
       ).status,
     ).toBe(404)
+  })
+})
+
+// srs-alignment #43: one email per booking event and recipient (REQ-19, REQ-21, REQ-22), at most once, retried.
+describe('booking emails (REQ-19, REQ-21, REQ-22)', () => {
+  const mail = (kind, audience) => testOutbox.filter((m) => m.kind === `booking_${kind}` && m.audience === audience)
+  const rows = (bookingId) =>
+    pool
+      .query(
+        `SELECT kind, audience, status, attempts, last_error, sent_at FROM booking_emails
+          WHERE booking_id = $1 ORDER BY created_at, kind, audience`,
+        [bookingId],
+      )
+      .then((r) => r.rows)
+  const confirm = (v, id) =>
+    v.agent
+      .post(`/api/owner/bookings/${id}/confirm`)
+      .set(...auth(v.owner))
+      .send({})
+  const cancel = (v, c, id, reason = 'Family emergency') =>
+    v.agent
+      .post(`/api/bookings/${id}/cancel`)
+      .set(...auth(c))
+      .send({ reason })
+
+  it('a new request: the customer gets the receipt and the owner a "new request" email, without the phone', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c)
+    const [owner] = mail('requested', 'owner')
+    expect(mail('requested', 'customer')).toHaveLength(1)
+    expect(owner.to).toBe(v.owner.body.email)
+    expect(owner.subject).toMatch(/^New booking request: Ali & Sara’s Walima on \w+day, \d+ \w+ \d{4} \(MS-/)
+    expect(owner.text).toContain(`${c.body.name} wants to book`)
+    expect(owner.text).toContain('Their note: “Stage on the left please”')
+    expect(owner.text).toContain('Guests: 150')
+    expect(owner.text).toContain('/owner/bookings')
+    expect(owner.text).not.toContain(c.body.phone.slice(-7))
+    expect(owner.html).not.toContain('<script')
+    expect(await rows(booking.bookingId)).toEqual([
+      expect.objectContaining({ kind: 'requested', audience: 'customer', status: 'sent', attempts: 1 }),
+      expect.objectContaining({ kind: 'requested', audience: 'owner', status: 'sent', attempts: 1 }),
+    ])
+  })
+
+  it('confirm emails only the customer (advance, policy); cancelling then emails both with the recorded refund', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c, 45)
+    expect((await confirm(v, booking.bookingId)).status).toBe(200)
+    const [confirmed] = mail('confirmed', 'customer')
+    expect(confirmed.to).toBe(c.body.email)
+    expect(confirmed.subject).toMatch(/^Booking confirmed: Ali & Sara’s Walima \(MS-/)
+    expect(confirmed.text).toContain('pay the advance of Rs. 116,250 to the venue directly')
+    expect(confirmed.text).toContain('30 or more days before: 100% back; 7 to 29 days before: 50% back')
+    expect(confirmed.text).toContain('less than 7 days before: no refund')
+    expect(mail('confirmed', 'owner')).toHaveLength(0)
+
+    expect((await cancel(v, c, booking.bookingId)).status).toBe(200)
+    const [toCustomer] = mail('cancelled', 'customer')
+    const [toOwner] = mail('cancelled', 'owner')
+    expect(toCustomer.text).toContain('Your reason: “Family emergency”')
+    expect(toCustomer.text).toContain('Refund recorded: Rs. 116,250 (100% of the advance)')
+    expect(toCustomer.text).toContain('The venue returns it to you directly')
+    expect(toOwner.to).toBe(v.owner.body.email)
+    expect(toOwner.text).toContain('The slot is open for bookings again')
+    expect(toOwner.text).toContain('Please return it to the customer directly')
+    expect((await rows(booking.bookingId)).map((r) => `${r.kind}/${r.audience}/${r.status}`).sort()).toEqual([
+      'cancelled/customer/sent',
+      'cancelled/owner/sent',
+      'confirmed/customer/sent',
+      'requested/customer/sent',
+      'requested/owner/sent',
+    ])
+  })
+
+  it('cancelling a request that was never confirmed says nothing is owed', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c, 10)
+    await cancel(v, c, booking.bookingId, 'Changed our plans')
+    for (const audience of ['customer', 'owner'])
+      expect(mail('cancelled', audience)[0].text).toContain('never confirmed, so no advance was due')
+  })
+
+  it('a decline emails the customer the venue’s reason (without the internal prefix)', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c)
+    await v.agent
+      .post(`/api/owner/bookings/${booking.bookingId}/reject`)
+      .set(...auth(v.owner))
+      .send({ reason: 'Hall under renovation that week' })
+    const [declined] = mail('declined', 'customer')
+    expect(declined.subject).toMatch(/^Booking request declined:/)
+    expect(declined.text).toContain('Their reason: “Hall under renovation that week”')
+    expect(declined.text).not.toContain('Rejected by the venue:')
+    expect(declined.text).toContain('/explore')
+    expect(mail('declined', 'owner')).toHaveLength(0)
+  })
+
+  it('the job emails expired requests and completed events to both, once, however often it runs', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const stale = await book(v, c, 30)
+    const done = await book(v, c, 31)
+    await confirm(v, done.booking.bookingId)
+    await pool.query(`UPDATE time_slots SET date = current_date - 1 WHERE slot_id = $1`, [stale.slotId])
+    await pool.query(`UPDATE time_slots SET date = current_date - 2 WHERE slot_id = $1`, [done.slotId])
+    // A lazy settle on a read queues the emails; the job sends them.
+    await v.agent.get('/api/bookings').set(...auth(c))
+    expect(mail('expired', 'customer')).toHaveLength(0)
+    const first = await runBookingJobs()
+    expect(first.emails).toBe(4)
+    await runBookingJobs()
+    await runBookingJobs()
+    for (const kind of ['expired', 'completed'])
+      for (const audience of ['customer', 'owner']) expect(mail(kind, audience)).toHaveLength(1)
+    expect(mail('expired', 'customer')[0].text).toContain('didn’t confirm or decline your request')
+    expect(mail('expired', 'owner')[0].text).toContain('The customer has been told')
+    expect(mail('completed', 'customer')[0].text).toContain('report a problem')
+    expect(
+      await count(`SELECT count(*) FROM booking_emails WHERE status = 'sent' AND kind IN ('expired', 'completed')`),
+    ).toBe(4)
+  })
+
+  it('a refused change queues nothing (the transaction rolls back)', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c)
+    await cancel(v, c, booking.bookingId)
+    expect((await confirm(v, booking.bookingId)).status).toBe(409)
+    expect(await count(`SELECT count(*) FROM booking_emails WHERE kind = 'confirmed'`)).toBe(0)
+  })
+
+  it('a mail failure is recorded (code only) and retried until sent, never twice', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    setBookingEmailSender(async () => {
+      throw Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:587 user@example.pk'), { code: 'ECONNREFUSED' })
+    })
+    const { booking } = await book(v, c)
+    expect(booking.status).toBe('requested')
+    let saved = await rows(booking.bookingId)
+    expect(saved).toEqual([
+      expect.objectContaining({ status: 'failed', attempts: 1, last_error: 'ECONNREFUSED', sent_at: null }),
+      expect.objectContaining({ status: 'failed', attempts: 1, last_error: 'ECONNREFUSED', sent_at: null }),
+    ])
+    // Backoff: right after a failure the job leaves it alone.
+    expect(await retryBookingEmails()).toBe(0)
+
+    setBookingEmailSender(null)
+    expect(await retryBookingEmails({ backoffMinutes: 0 })).toBe(2)
+    saved = await rows(booking.bookingId)
+    expect(saved.map((r) => [r.status, r.attempts, r.last_error])).toEqual([
+      ['sent', 2, null],
+      ['sent', 2, null],
+    ])
+    expect(mail('requested', 'customer')).toHaveLength(1)
+    expect(mail('requested', 'owner')).toHaveLength(1)
+
+    // A sent email is never sent again.
+    const { email_id: id } = await one(`SELECT email_id FROM booking_emails WHERE booking_id = $1 LIMIT 1`, [
+      booking.bookingId,
+    ])
+    expect(await deliverBookingEmail(id)).toBe('busy')
+    expect(await retryBookingEmails({ backoffMinutes: 0 })).toBe(0)
+    expect(testOutbox.filter((m) => m.kind === 'booking_requested')).toHaveLength(2)
+  })
+
+  it('gives up after 5 attempts and skips a deleted (anonymised) recipient', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    setBookingEmailSender(async () => {
+      throw new Error('down')
+    })
+    const { booking } = await book(v, c)
+    for (let i = 0; i < 6; i += 1) await retryBookingEmails({ backoffMinutes: 0 })
+    expect((await rows(booking.bookingId)).map((r) => [r.status, r.attempts])).toEqual([
+      ['failed', 5],
+      ['failed', 5],
+    ])
+
+    setBookingEmailSender(null)
+    await pool.query(`UPDATE users SET deleted_at = now() WHERE user_id = $1`, [c.user.id])
+    await pool.query(`UPDATE booking_emails SET attempts = 0 WHERE booking_id = $1`, [booking.bookingId])
+    await retryBookingEmails({ backoffMinutes: 0 })
+    const after = await rows(booking.bookingId)
+    expect(after.find((r) => r.audience === 'customer')).toMatchObject({
+      status: 'skipped',
+      last_error: 'NO_RECIPIENT',
+    })
+    expect(after.find((r) => r.audience === 'owner')).toMatchObject({ status: 'sent' })
+    expect(mail('requested', 'customer')).toHaveLength(0)
+  })
+
+  it('the database refuses a second copy and an owner confirm / decline email', async () => {
+    const v = await liveVenue()
+    const c = await signedIn(v.agent, 'customer')
+    const { booking } = await book(v, c)
+    const insert = (kind, audience) =>
+      pool.query(`INSERT INTO booking_emails (booking_id, kind, audience, recipient_id) VALUES ($1, $2, $3, $4)`, [
+        booking.bookingId,
+        kind,
+        audience,
+        v.owner.user.id,
+      ])
+    await expect(insert('requested', 'owner')).rejects.toMatchObject({ code: '23505' })
+    await expect(insert('confirmed', 'owner')).rejects.toMatchObject({ code: '23514' })
+  })
+
+  it('describes cancellation policies in words', () => {
+    expect(policyLines({ tiers: [{ fromDays: 0, toDays: null, percent: 0 }] })).toEqual(['at any time: no refund'])
+    expect(
+      policyLines({
+        tiers: [
+          { fromDays: 0, toDays: 7, percent: 0 },
+          { fromDays: 7, toDays: null, percent: 100 },
+        ],
+      }),
+    ).toEqual(['7 or more days before: 100% back', 'less than 7 days before: no refund'])
+    expect(policyLines(null)).toEqual([])
   })
 })

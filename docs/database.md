@@ -161,6 +161,10 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **016 booking-emails** (#43): `booking_emails` (booking, kind requested / confirmed / declined / cancelled /
+  expired / completed, audience customer / owner, `recipient_id` → users (no address copied), status pending / sent /
+  failed / skipped, attempts, last_error code, sent_at). `UNIQUE (booking_id, kind, audience)`; owners never get
+  confirmed / declined; `sent_at` set exactly when sent; partial index for the retry job. Down: drop the table.
 - **014 disputes-and-venue-reports** (#41): `disputes.category`, `raised_by_role`, `outcome`, `compensation_amount`
   (recorded only), `updated_at` (+ trigger); checks: reason 20–2000 chars, outcome exactly when resolved, rejected
   needs admin + reason + time (written as `status::text` because all pending migrations run in one transaction),
