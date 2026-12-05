@@ -60,6 +60,31 @@ proposed --valid_until passes--> expired   (nightly job + check on read)
 
 A quotation can exist before a booking (customer is still negotiating). When the customer books after an accepted quote, set `quotations.booking_id` and use the accepted amount as `bookings.total_amount`.
 
+Built 2026-12-05 (srs-alignment #48, `server/src/modules/quotations/`). The negotiation is a `quotation_requests`
+row (open → accepted | rejected | expired | withdrawn; accepted → booked); its rounds are `quotations` rows.
+
+```
+POST /api/quotations {slotId, eventType, guestCount, menuPackageId?, message?}   customer; slot not booked/blocked,
+     not past; guests 25..hall capacity; one open per customer + slot (409 ALREADY_REQUESTED); notify owner
+POST /api/quotations/:id/offer {amount, terms, validUntil?}   whose turn (403 NOT_YOUR_TURN); lock the request;
+     owner: validUntil required, today..event date, <= 90 days; customer: valid 7 days (or to the event);
+     waiting round -> countered, new round proposed (round + 1, previous_quotation_id); max 10 rounds
+POST /api/quotations/:id/accept | reject {reason?}   whose turn; owner may reject before quoting; both notified
+POST /api/quotations/:id/withdraw {reason?}          customer, any turn while open
+POST /api/quotations/:id/book {eventName, hostName, hostPhone, specialRequests?}   customer, accepted only;
+     lock request, then slot (free or held by me, else 409 SLOT_TAKEN); insertRequestedBooking() with
+     total = agreed amount, advance = venue advance % of it, hall charge 0, no add-ons; request -> booked
+GET  /api/quotations, /api/quotations/:id, /api/owner/quotations?tab=needs_reply|waiting|closed|all
+```
+
+- Nothing holds the slot during a negotiation; the thread shows `slot.free`.
+- Expiry (5.1): a proposed round past `valid_until` (Pakistan date) → round + request `expired`; an open request
+  whose event date passed → `expired`. Both sides notified. Run before every quotation read / change and by the
+  30 s job (`bookings/jobs.js`).
+- A booking made from a quotation is a normal `requested` booking: the owner still confirms it (one path for
+  emails, notifications, cancellation). Its special requests carry "Agreed quotation: Rs. X. Terms: …".
+- Withdrawing closes a waiting round as `rejected` (the enum has no "withdrawn" for rounds).
+
 ## The hold-and-book flow (EUC-14, Figure 19)
 
 ```
@@ -154,7 +179,7 @@ Customer can cancel `requested | held | confirmed` bookings when `slot.date > to
 | Job | Every | Does |
 |---|---|---|
 | release-expired-holds | 30 s | REQ-18 |
-| expire-quotations | 1 h | `proposed` rows with `valid_until < today` → `expired`, notify both (EUC-18 5.1) |
+| expire-quotations | 30 s + before reads (built #48) | `proposed` rows with `valid_until < today` → `expired`, notify both (EUC-18 5.1) |
 | complete-bookings | daily 03:00 PKT | `confirmed` bookings whose slot date has passed → `completed` |
 | weather-advisory | every 6 h | `confirmed` bookings, venue `outdoor/semi_outdoor`, event within forecast range (5 days) → fetch, insert advisory on heavy rain/thunderstorm (REQ-46) |
 | refresh-google-reviews | daily | re-fetch for venues with `google_place_id` |

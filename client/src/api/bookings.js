@@ -61,6 +61,8 @@ async function findSlot(venueId, { hallId, date, slot }) {
   const rows = await getVenueSlots(venueId, { from: date, to: date })
   return rows.find((r) => r.hallId === hallId && r.slot === slot) ?? null
 }
+// The slot row for a hall, date and slot preset (null when the venue has no slot then). Used by quotations (EUC-18).
+export const findVenueSlot = findSlot
 
 // Nearest free dates for the same hall and slot, and other halls free at the same date and slot (EUC-14 2.1).
 async function alternativesFor(venueId, { hallId, date, slot }) {

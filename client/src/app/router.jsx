@@ -3,7 +3,7 @@ import AuthProvider from '../features/auth/AuthProvider.jsx'
 import RequireAuth from '../features/auth/RequireAuth.jsx'
 import RequireRole from '../features/auth/RequireRole.jsx'
 import PublicLayout from './layouts/PublicLayout.jsx'
-import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
+import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, QuotationsRoute, QuotationDetailRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
 import Landing from '../pages/Landing.jsx'
 import SearchRedirect from './SearchRedirect.jsx'
 import HostResumeRedirect from './HostResumeRedirect.jsx'
@@ -98,6 +98,39 @@ export const router = createBrowserRouter([
               <RequireAuth intent="disputes">
                 <DisputeDetailRoute />
               </RequireAuth>
+            ),
+          },
+          // EUC-18 / REQ-24: quotation negotiations, for the customer and the venue owner.
+          {
+            path: '/quotations',
+            element: (
+              <RequireRole role="customer" intent="quotations">
+                <QuotationsRoute />
+              </RequireRole>
+            ),
+          },
+          {
+            path: '/quotations/:id',
+            element: (
+              <RequireRole role="customer" intent="quotations">
+                <QuotationDetailRoute />
+              </RequireRole>
+            ),
+          },
+          {
+            path: '/owner/quotations',
+            element: (
+              <RequireRole role="venue_owner" intent="host">
+                <QuotationsRoute owner />
+              </RequireRole>
+            ),
+          },
+          {
+            path: '/owner/quotations/:id',
+            element: (
+              <RequireRole role="venue_owner" intent="host">
+                <QuotationDetailRoute owner />
+              </RequireRole>
             ),
           },
           // EUC-31 / REQ-45: my notifications (any signed-in user; the server returns only my own).

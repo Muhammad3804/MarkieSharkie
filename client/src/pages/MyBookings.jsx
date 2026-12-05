@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../features/auth/authContext.js'
 import { BookingError, cancelBooking, listMyBookings } from '../api/bookings.js'
 import { listMyInvitationSummaries } from '../api/invitations.js'
@@ -47,7 +47,8 @@ function CustomerBookings() {
   const [reviewing, setReviewing] = useState(null) // EUC-29
   const [version, setVersion] = useState(0)
   const [cancelling, setCancelling] = useState(null)
-  const [notice, setNotice] = useState('')
+  const location = useLocation()
+  const [notice, setNotice] = useState(location.state?.notice ?? '') // e.g. booked from an agreed quotation (EUC-18)
   const noticeRef = useRef(null)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const [today] = useState(todayKey)

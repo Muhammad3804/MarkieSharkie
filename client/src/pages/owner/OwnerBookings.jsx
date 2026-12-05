@@ -110,6 +110,9 @@ function Inbox() {
           <p className="mt-1 text-[15px] text-muted-warm">Confirm or decline requests for your venues. Each slot is held for the customer until you decide.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button to="/owner/quotations" variant="outline" className="min-h-11 px-5">
+            Quotations
+          </Button>
           <Button to="/owner/calendar" variant="outline" className="min-h-11 px-5">
             Calendar
           </Button>

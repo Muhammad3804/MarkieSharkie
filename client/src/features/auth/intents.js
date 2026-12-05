@@ -12,6 +12,8 @@ export const LOGIN_INTENTS = {
   disputes: { title: 'Log in to see your reported problems', subtitle: 'Problems you or the other side reported on a booking.', prompt: 'Log in to see your reported problems.' },
   profile: { title: 'Log in to see your profile', subtitle: 'Your details, past searches and bookings.', prompt: 'Log in to see your profile.' },
   admin: { title: 'Admin log in', subtitle: 'Log in with your admin account to open the dashboard.', prompt: 'Log in with your admin account.' },
+  quotation: { title: 'Log in to request a quotation', subtitle: 'We’ll keep your date, hall, guests and menu, and send the request right after.', prompt: 'Log in to ask this venue for a price.' },
+  quotations: { title: 'Log in to see your quotations', subtitle: 'Prices you asked venues for, offers and counter-offers.', prompt: 'Log in to see your quotations.' },
   invitation: { title: 'Log in to send invitations', subtitle: 'Invitations are made from your confirmed bookings.', prompt: 'Log in to send invitations.' },
 }
 

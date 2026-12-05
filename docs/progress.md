@@ -565,6 +565,19 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-05: **EUC-18 Negotiate Quotation (REQ-24).** srs-alignment #48; migration **019** (`quotation_requests`,
+  `quotations.request_id`, one-live-round / unique-round / one-open-per-slot guards). Server: `modules/quotations/`
+  (request, offer = quote or counter, accept, reject, withdraw, book at the agreed price via the shared
+  `insertRequestedBooking()` extracted from `createBookingTx`; whose turn 403 `NOT_YOUR_TURN`; 409
+  `ALREADY_REQUESTED`, `QUOTATION_CLOSED`, `QUOTATION_EXPIRED`, `TOO_MANY_ROUNDS`, `NOT_ACCEPTED`, `SLOT_TAKEN`;
+  expiry before reads and in the 30 s job; rate limit `quotationWrite`), `notifications/quotationNotices.js`
+  (UC-18), the admin dispute view carries `quotations`. Client: `api/quotations.js`, `features/quotations/`
+  (`RequestQuoteDialog` from the venue page's "Request a quotation", `QuotationThread` with send / counter /
+  accept / reject / withdraw / book, `QuotationCard`), pages `/quotations`, `/quotations/:id`, `/owner/quotations`,
+  `/owner/quotations/:id` (live on quotation notifications), account-menu links, `useRefreshOnNotice`. Tests:
+  `quotations.test.js` (15, incl. concurrent answers). Browser check 12/12 (customer and owner at 1512 updating each
+  other live, 375 thread and list).
+
 - 2026-12-05: **EUC-19 Track Payments (REQ-25, REQ-26).** srs-alignment #47; migration **018** (`payments`:
   `recorded_by`, `created_at`, void fields, method list / reference / void checks; no ERD column changed). Records
   only, no gateway. Server: `modules/payments/` (`POST /owner/bookings/:id/payments`, `POST
@@ -991,8 +1004,10 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 - Socket.io runs in one API process (fine for the FYP); more instances would need the Redis adapter and sticky
   sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
-- Notifications for quotations (UC-18) wait for that module (call `notify()`); payments notify since
-  2026-12-05 (in-app only, no payment email). Disputes and listing reports still notify by email only.
+- Quotations (UC-18) and payments (UC-17) notify in-app only since 2026-12-05 (no emails). Disputes and listing
+  reports still notify by email only.
+- Quotations (#48): nothing holds the slot while negotiating; a booking from an agreed quotation still needs the
+  owner's confirm; no venue filter on the owner's quotation inbox yet.
 - Payments (#47): the cancellation refund is still a % of the snapshot `advance_due`, not of the advance actually
   recorded; booking `held` (accepted, awaiting advance) stays unused; an offline booking without an agreed amount
   can't take payments (no way to set the amount afterwards).
@@ -1055,8 +1070,8 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   (per-guest tokens fix this). Changing the invitation changes the QR (the card is in the hash)
 - Oxlint doesn't flag undeclared identifiers in this config (a missing import only showed up in review); consider
   enabling `no-undef`
-- Disputes (#41): no quotation records exist yet, so the admin reviews the booking's price snapshot, recorded
-  payments (since 2026-12-05) and refund. Decision emails go to both parties; no in-app notifications centre
+- Disputes (#41): the admin reviews the booking's price snapshot, the quotations it was agreed through and its
+  recorded payments (both since 2026-12-05), and the refund. Decision emails go to both parties; no in-app notifications centre
 - Dispute evidence photos uploaded but never attached to a dispute stay on disk (no clean-up job yet)
 - `/owner`: not built. Owners only see their last submission's status on `/host/submitted` (one per browser)
 - Admin: no auth (`TODO(auth)` RequireRole('admin') in `app/adminRoutes.jsx` / `app/router.jsx`); `CURRENT_ADMIN` is

@@ -166,43 +166,51 @@ async function createBookingTx(user, body) {
         addOns: wanted.map((a) => ({ row: byId.get(a.addOnId), quantity: a.quantity })),
         advancePercent: venue.advance_percent,
       })
-      const tiers = venue.cancellation_policy === 'custom' ? await repo.findTiers(client, venue.venue_id) : []
-      const policySnapshot = {
-        policy: venue.cancellation_policy,
-        tiers: policyTiers(venue.cancellation_policy, tiers),
-        note: venue.cancellation_note,
-      }
-      const bookingId = await repo.insertBooking(client, {
-        slotId: slot.slot_id,
-        customerId: user.id,
-        venueId: venue.venue_id,
-        hallId: slot.hall_id,
-        menuId: menu?.menu_id ?? null,
-        menuPricePerHead: price.menuPricePerHead,
-        eventType: body.eventType,
-        guests: body.guestCount,
-        billable: price.billable,
-        total: price.total,
-        hallCharge: price.hallCharge,
-        advancePercent: venue.advance_percent,
-        advanceDue: price.advanceDue,
-        policySnapshot,
-        notes: body.specialRequests || null,
-        eventName: body.eventName,
-        hostName: body.hostName,
-        hostPhone: body.hostPhone,
-      })
-      await repo.insertBookingAddOns(client, bookingId, price.addOns)
-      const booked = await repo.setSlotStatus(client, slot.slot_id, 'booked')
-      await afterCommit(client, () => emitSlotChanges([booked])) // REQ-19 "update the calendar in real time"
-      await repo.insertEvent(client, { bookingId, to: 'requested', actorId: user.id, actorRole: 'customer' })
-      const emailIds = await queueBookingEmails(client, bookingId, 'requested')
-      await notifyBookingEvent(client, bookingId, 'requested') // REQ-19 "notify the Venue Owner", REQ-45
+      const { bookingId, emailIds } = await insertRequestedBooking(client, { user, slot, venue, menu, price, body })
       return { booking: await loadBooking(client, bookingId, { view: 'customer' }), emailIds }
     })
   } catch (err) {
     throw mapRace(err)
   }
+}
+
+// The second half of a booking request, shared by the booking flow and booking an agreed quotation (EUC-18): the
+// cancellation policy snapshot, the row, its add-ons, the slot booked (emitted after the commit), the history event,
+// the emails and the owner's notification. The slot must be locked by the caller. -> { bookingId, emailIds }
+export async function insertRequestedBooking(client, { user, slot, venue, menu, price, body }) {
+  const tiers = venue.cancellation_policy === 'custom' ? await repo.findTiers(client, venue.venue_id) : []
+  const policySnapshot = {
+    policy: venue.cancellation_policy,
+    tiers: policyTiers(venue.cancellation_policy, tiers),
+    note: venue.cancellation_note,
+  }
+  const bookingId = await repo.insertBooking(client, {
+    slotId: slot.slot_id,
+    customerId: user.id,
+    venueId: venue.venue_id,
+    hallId: slot.hall_id,
+    menuId: menu?.menu_id ?? null,
+    menuPricePerHead: price.menuPricePerHead,
+    eventType: body.eventType,
+    guests: body.guestCount,
+    billable: price.billable,
+    total: price.total,
+    hallCharge: price.hallCharge,
+    advancePercent: venue.advance_percent,
+    advanceDue: price.advanceDue,
+    policySnapshot,
+    notes: body.specialRequests || null,
+    eventName: body.eventName,
+    hostName: body.hostName,
+    hostPhone: body.hostPhone,
+  })
+  await repo.insertBookingAddOns(client, bookingId, price.addOns)
+  const booked = await repo.setSlotStatus(client, slot.slot_id, 'booked')
+  await afterCommit(client, () => emitSlotChanges([booked])) // REQ-19 "update the calendar in real time"
+  await repo.insertEvent(client, { bookingId, to: 'requested', actorId: user.id, actorRole: 'customer' })
+  const emailIds = await queueBookingEmails(client, bookingId, 'requested')
+  await notifyBookingEvent(client, bookingId, 'requested') // REQ-19 "notify the Venue Owner", REQ-45
+  return { bookingId, emailIds }
 }
 
 // ---------------------------------------------------------------- reads

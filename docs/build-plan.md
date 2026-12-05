@@ -37,7 +37,7 @@ Protect the core differentiators first: booking engine (hold + no double booking
 - [x] Concurrency tests from `docs/booking-engine.md` (`tests/bookings.test.js`)
 
 ## Phase 5: Quotations, payments, add-ons (REQ-24 to 26, 34, 35, EUC-18, 19, 24)
-- [ ] Quotation rounds + expiry job
+- [x] Quotation rounds + expiry job (2026-12-05, EUC-18, #48: request, offers / counters, accept / reject / withdraw, expiry, book at the agreed price)
 - [x] Payment recording + balance (2026-12-05, EUC-19, #47: record / void, history + balance for both sides, customer notified)
 - [ ] Add-ons and menu on a booking, totals
 

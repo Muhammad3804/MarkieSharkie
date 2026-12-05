@@ -607,6 +607,35 @@ CREATE TRIGGER booking_emails_updated_at BEFORE UPDATE ON booking_emails FOR EAC
 -- ERD: Quotation.bookingId (required). The SRS (REQ-24, EUC-18, state machine) lets a customer
 -- negotiate BEFORE a booking exists, so booking_id is nullable here and the [SRS] columns
 -- carry the venue/slot/customer until the accepted quote is turned into a booking.
+-- [Design] #48 (migration 019): the negotiation a quotation's rounds belong to. The customer's request comes before
+-- any price, so it can't be a quotations row (amount and valid_until are NOT NULL).
+CREATE TABLE quotation_requests (
+  request_id      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id     uuid        NOT NULL REFERENCES customers(user_id),
+  venue_id        uuid        NOT NULL REFERENCES venues(venue_id),
+  slot_id         uuid        NOT NULL REFERENCES time_slots(slot_id),
+  event_type      event_type  NOT NULL,
+  guest_count     int         NOT NULL CHECK (guest_count > 0),
+  menu_package_id uuid        REFERENCES menu_packages(menu_id),
+  message         text        CHECK (char_length(message) <= 1000),
+  status          text        NOT NULL DEFAULT 'open'
+                              CHECK (status IN ('open', 'accepted', 'rejected', 'expired', 'withdrawn', 'booked')),
+  closed_by       text        CHECK (closed_by IN ('customer', 'venue_owner', 'system')),
+  close_reason    text        CHECK (char_length(close_reason) <= 500),
+  booking_id      uuid        REFERENCES bookings(booking_id),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  closed_at       timestamptz,
+  CONSTRAINT quotation_requests_closed CHECK ((status = 'open') = (closed_at IS NULL)),
+  CONSTRAINT quotation_requests_booked CHECK ((status = 'booked') = (booking_id IS NOT NULL))
+);
+CREATE TRIGGER quotation_requests_updated_at BEFORE UPDATE ON quotation_requests
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE UNIQUE INDEX quotation_requests_one_open ON quotation_requests (customer_id, slot_id)
+  WHERE status IN ('open', 'accepted');
+CREATE INDEX quotation_requests_venue_idx ON quotation_requests (venue_id, status);
+CREATE INDEX quotation_requests_customer_idx ON quotation_requests (customer_id, created_at DESC);
+
 CREATE TABLE quotations (
   quotation_id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   booking_id          uuid             REFERENCES bookings(booking_id),      -- set once accepted -> booked
@@ -622,11 +651,16 @@ CREATE TABLE quotations (
   slot_id             uuid             REFERENCES time_slots(slot_id),         -- [SRS] REQ-24 "venue, date"
   event_type          event_type,                                              -- [SRS] REQ-24 "event details"
   guest_count         int CHECK (guest_count > 0),                             -- [SRS] REQ-24 "event details"
-  previous_quotation_id uuid           REFERENCES quotations(quotation_id)     -- [SRS] links counter-offer rounds
+  previous_quotation_id uuid           REFERENCES quotations(quotation_id),    -- [SRS] links counter-offer rounds
+  request_id          uuid             REFERENCES quotation_requests(request_id), -- [Design] #48 (migration 019)
+  CONSTRAINT quotations_terms_len CHECK (char_length(terms) <= 2000)
 );
 CREATE INDEX quotations_customer_idx ON quotations(customer_id);
 CREATE INDEX quotations_venue_idx    ON quotations(venue_id, status);
 CREATE INDEX quotations_booking_idx  ON quotations(booking_id);
+-- [Design] #48: turn-taking in the database: one round waiting for an answer per negotiation, unique round numbers.
+CREATE UNIQUE INDEX quotations_one_live_round ON quotations (request_id) WHERE status = 'proposed';
+CREATE UNIQUE INDEX quotations_request_round ON quotations (request_id, round);
 
 CREATE TABLE payments (
   payment_id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

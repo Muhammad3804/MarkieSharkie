@@ -19,6 +19,8 @@ const ListingEditor = lazy(() => import('../pages/owner/ListingEditor.jsx'))
 const OwnerBookings = lazy(() => import('../pages/owner/OwnerBookings.jsx'))
 const OwnerCalendar = lazy(() => import('../pages/owner/OwnerCalendar.jsx'))
 const Notifications = lazy(() => import('../pages/Notifications.jsx'))
+const Quotations = lazy(() => import('../pages/Quotations.jsx'))
+const QuotationDetail = lazy(() => import('../pages/QuotationDetail.jsx'))
 const InvitationBuilder = lazy(() => import('../pages/InvitationBuilder.jsx'))
 const GuestInvitation = lazy(() => import('../pages/GuestInvitation.jsx'))
 const InvitationGuests = lazy(() => import('../pages/InvitationGuests.jsx'))
@@ -147,6 +149,23 @@ export function NotificationsRoute() {
   return (
     <Suspense fallback={<div aria-busy="true" aria-label="Loading notifications" className="min-h-[60vh]" />}>
       <Notifications />
+    </Suspense>
+  )
+}
+
+// EUC-18: quotations for the customer (owner = false) and the venue owner.
+export function QuotationsRoute({ owner = false }) {
+  return (
+    <Suspense fallback={<div aria-busy="true" aria-label="Loading quotations" className="min-h-[60vh]" />}>
+      <Quotations owner={owner} />
+    </Suspense>
+  )
+}
+
+export function QuotationDetailRoute({ owner = false }) {
+  return (
+    <Suspense fallback={<div aria-busy="true" aria-label="Loading the quotation" className="min-h-[60vh]" />}>
+      <QuotationDetail owner={owner} />
     </Suspense>
   )
 }

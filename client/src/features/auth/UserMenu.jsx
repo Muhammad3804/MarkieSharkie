@@ -81,6 +81,9 @@ export default function UserMenu({ user, onLogout }) {
               <Link to="/owner/bookings" onClick={() => setOpen(false)} className={itemClass}>
                 Booking requests
               </Link>
+              <Link to="/owner/quotations" onClick={() => setOpen(false)} className={itemClass}>
+                Quotations
+              </Link>
               <Link to="/owner/calendar" onClick={() => setOpen(false)} className={itemClass}>
                 Calendar
               </Link>
@@ -95,6 +98,11 @@ export default function UserMenu({ user, onLogout }) {
           {user.role === 'customer' && (
             <Link to="/bookings" onClick={() => setOpen(false)} className={itemClass}>
               My bookings
+            </Link>
+          )}
+          {user.role === 'customer' && (
+            <Link to="/quotations" onClick={() => setOpen(false)} className={itemClass}>
+              Quotations
             </Link>
           )}
           {(user.role === 'customer' || user.role === 'venue_owner') && (

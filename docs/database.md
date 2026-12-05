@@ -20,7 +20,7 @@ Source: SRS Figure 6 (ERD). All 36 ERD tables and every ERD column are present. 
 | Venue | `venues` | | Attendant | `attendants` |
 | TimeSlot | `time_slots` | | WeatherAdvisory | `weather_advisories` |
 | Booking | `bookings` | | DecorPackage | `decor_packages` |
-| Quotation | `quotations` | | DecorQuotation | `decor_quotations` |
+| Quotation | `quotations` (+ `quotation_requests`, #48) | | DecorQuotation | `decor_quotations` |
 | Payment | `payments` | | DecorPreview | `decor_previews` |
 | MenuPackage | `menu_packages` | | DecorBooking | `decor_bookings` |
 | MenuItem | `menu_items` | | Dispute | `disputes` |
@@ -161,6 +161,12 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **019 quotation-requests** (#48): new `quotation_requests` (customer, venue, slot, event type, guests, optional
+  menu, message ≤1000, status open / accepted / rejected / expired / withdrawn / booked, closed_by customer /
+  venue_owner / system, close_reason ≤500, booking_id, created / updated (+ trigger) / closed_at; checks: closed_at
+  exactly when not open, booking_id exactly when booked; unique open-or-accepted per customer + slot). On the ERD
+  `quotations`: `request_id`, terms ≤2000, unique `(request_id) WHERE status = 'proposed'` and `(request_id, round)`.
+  Down section drops them.
 - **018 payment-tracking** (#47): on the ERD `payments` table, `recorded_by`, `created_at`, `voided_at`, `voided_by`,
   `void_reason` (5–300); checks: `method` in cash / bank_transfer / jazzcash / easypaisa / sadapay / cheque / other,
   `reference` 1–60 chars, `status = 'void'` exactly when `voided_at` and `void_reason` are set. `paid_at` holds the

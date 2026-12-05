@@ -50,6 +50,8 @@ tags:
     description: In-app notifications for booking events and venue decisions (EUC-31, REQ-45).
   - name: Bookings
     description: Holds, bookings, cancellations and owner decisions (EUC-14, 15, 16, 24; docs/booking-engine.md).
+  - name: Quotations
+    description: Price negotiation between a customer and a venue, offer by offer, then booking at the agreed price (EUC-18, REQ-24).
   - name: Payments
     description: Advance and balance payments made outside the platform, recorded by the venue owner (EUC-19, REQ-25, REQ-26). Nothing is processed.
   - name: Disputes
@@ -1266,6 +1268,329 @@ paths:
                       name: { type: string }
                       rating: { type: number, description: new average of visible reviews }
                       reviewCount: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations:
+    post:
+      tags: [Quotations]
+      operationId: requestQuotation
+      summary: 'Ask a venue for a price for a date and event (EUC-18 steps 1-3)'
+      description: |
+        Customers only. The slot must be in a bookable venue, not past, not booked or blocked (409 `SLOT_UNAVAILABLE`
+        with alternatives). Guests at least 25 and within the hall's capacity; the menu, if given, must be live. One
+        open negotiation per customer per slot (409 `ALREADY_REQUESTED`). Nothing is held: the slot stays bookable by
+        anyone. The owner gets a `quotation.requested` notification.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slotId, eventType, guestCount]
+              properties:
+                slotId: { type: string, format: uuid }
+                eventType: { type: string }
+                guestCount: { type: integer, minimum: 1 }
+                menuPackageId: { type: [string, 'null'], format: uuid }
+                message: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+    get:
+      tags: [Quotations]
+      operationId: listMyQuotations
+      summary: 'My quotation requests, open first'
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [open, closed, all], default: all } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200':
+          description: '{{ data: QuotationThread[], page, pageSize, total, pageCount }}'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/quotations:
+    get:
+      tags: [Quotations]
+      operationId: listOwnerQuotations
+      summary: 'Quotation requests for my venues, by tab'
+      description: |
+        needs_reply (the owner's turn), waiting (the customer's turn, or accepted and not booked), closed (rejected,
+        expired, withdrawn, booked), all. `counts` has the four totals.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - {
+            in: query,
+            name: tab,
+            schema: { type: string, enum: [needs_reply, waiting, closed, all], default: needs_reply },
+          }
+        - { in: query, name: venueId, schema: { type: string, format: uuid } }
+        - { in: query, name: page, schema: { type: integer, minimum: 1 } }
+        - { in: query, name: pageSize, schema: { type: integer, minimum: 1, maximum: 50 } }
+      responses:
+        '200':
+          description: '{{ data: QuotationThread[], page, pageSize, total, pageCount, counts }}'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}:
+    get:
+      tags: [Quotations]
+      operationId: getQuotation
+      summary: 'One negotiation with all its rounds (EUC-18 step 5)'
+      description: The customer or the venue's owner (anyone else 404). Reading settles expiry first (5.1).
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}/offer:
+    post:
+      tags: [Quotations]
+      operationId: makeQuotationOffer
+      summary: 'The owner quotes, or either side counters (EUC-18 steps 4, 7)'
+      description: |
+        Whose turn only (403 `NOT_YOUR_TURN`). The owner gives amount, terms and `validUntil` (not past, not after the
+        event, at most 90 days); the customer gives amount and a note in `terms` (valid 7 days or until the event).
+        The waiting round becomes `countered` and a new round is `proposed`. At most 10 rounds (409
+        `TOO_MANY_ROUNDS`). The other side is notified.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount]
+              properties:
+                amount: { $ref: '#/components/schemas/Money' }
+                terms: { type: string, maxLength: 2000 }
+                validUntil: { type: string, format: date, description: owner only, required for the owner }
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}/accept:
+    post:
+      tags: [Quotations]
+      operationId: acceptQuotation
+      summary: 'Accept the waiting offer (EUC-18 steps 6-8)'
+      description: |
+        Whose turn only. The round becomes `accepted`, the negotiation `accepted`; both parties are notified. A
+        round past its valid-until date can't be accepted (409 `QUOTATION_EXPIRED` / `QUOTATION_CLOSED`).
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}/reject:
+    post:
+      tags: [Quotations]
+      operationId: rejectQuotation
+      summary: 'Reject the waiting offer, or (owner) turn a request down before quoting'
+      description: |
+        Whose turn only. Closes the negotiation as `rejected` with an optional reason; both parties are notified.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}/withdraw:
+    post:
+      tags: [Quotations]
+      operationId: withdrawQuotation
+      summary: 'The customer withdraws an open request'
+      description: |
+        Customer only, at any turn while open. A waiting round is closed as rejected. The owner is notified.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /quotations/{id}/book:
+    post:
+      tags: [Quotations]
+      operationId: bookQuotation
+      summary: 'Book the slot at the agreed price'
+      description: |
+        Customer only, once accepted (409 `NOT_ACCEPTED`). Locks the request, then the slot, which must still be free
+        or held by this customer (409 `SLOT_TAKEN`). Creates a normal booking request (status `requested`, the owner
+        confirms it) whose total is the agreed amount and whose advance is the venue's advance % of it; the
+        negotiation becomes `booked`.
+      x-srs: [REQ-24, EUC-18]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [eventName, hostName, hostPhone]
+              properties:
+                eventName: { type: string, minLength: 3, maxLength: 80 }
+                hostName: { type: string, maxLength: 60 }
+                hostPhone: { type: string }
+                specialRequests: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  booking: { $ref: '#/components/schemas/Booking' }
+                  quotation: { $ref: '#/components/schemas/QuotationThread' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
@@ -3483,7 +3808,7 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: '{{ dispute, booking, payments: {{ summary, payments }} }} (payments: EUC-19).'
+          description: '{{ dispute, booking, payments: {{ summary, payments }}, quotations: QuotationThread[] }} (EUC-19, EUC-18).'
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
@@ -4307,6 +4632,32 @@ components:
         null; a review an admin hid is shown to its author only), `amountPaid` / `balanceDue` (EUC-19: recorded
         payments, void ones excluded). Money is a decimal string.
       additionalProperties: true
+    QuotationRound:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        round: { type: integer }
+        amount: { $ref: '#/components/schemas/Money' }
+        terms: { type: string }
+        validUntil: { type: string, format: date }
+        status: { type: string, enum: [proposed, countered, accepted, rejected, expired] }
+        proposedBy: { type: string, enum: [customer, venue_owner] }
+        createdAt: { type: string, format: date-time }
+    QuotationThread:
+      type: object
+      description: |
+        A negotiation (EUC-18): status open / accepted / rejected / expired / withdrawn / booked, `turn` (customer,
+        venue_owner, or null once closed), venue, hall, slot (with `free`: still bookable), event type, guests, menu,
+        `listPrice` (menu price × guests, for reference), the customer's message, `rounds` oldest first, `current`
+        (the round waiting for an answer), `agreedAmount`, closedBy / closeReason, bookingId, and the customer's name
+        and phone for the venue side.
+      additionalProperties: true
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [open, accepted, rejected, expired, withdrawn, booked] }
+        turn: { type: [string, 'null'], enum: [customer, venue_owner, null] }
+        rounds: { type: array, items: { $ref: '#/components/schemas/QuotationRound' } }
+        agreedAmount: { oneOf: [{ $ref: '#/components/schemas/Money' }, { type: 'null' }] }
     PaymentMethod:
       type: string
       enum: [cash, bank_transfer, jazzcash, easypaisa, sadapay, cheque, other]
@@ -4516,6 +4867,13 @@ components:
         - NO_AGREED_AMOUNT
         - AMOUNT_EXCEEDS_BALANCE
         - ALREADY_VOID
+        - ALREADY_REQUESTED
+        - NOT_YOUR_TURN
+        - QUOTATION_CLOSED
+        - QUOTATION_EXPIRED
+        - TOO_MANY_ROUNDS
+        - NOT_ACCEPTED
+        - OVER_CAPACITY
         - SLOT_BOOKED
         - SLOT_HELD
         - SLOT_BLOCKED

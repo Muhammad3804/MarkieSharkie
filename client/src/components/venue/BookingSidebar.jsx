@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { formatEventDate } from '../../lib/format.js'
 import { formatPaisa, toPaisa } from '../../lib/money.js'
 import { MIN_GUESTS, SLOT_HOLD_MINUTES, SLOT_PRESETS, SLOT_STATUS_LABELS, guestCountError, slotPreset } from '../../lib/booking.js'
-import { BookingError, checkSlot } from '../../api/bookings.js'
+import { BookingError, checkSlot, findVenueSlot } from '../../api/bookings.js'
+import RequestQuoteDialog from '../../features/quotations/RequestQuoteDialog.jsx'
 import { priceBreakdown } from '../../features/booking/pricing.js'
 import { startHold } from '../../features/booking/hold.js'
 import { loadBookingDraft, newBookingDraft, saveBookingDraft } from '../../features/booking/draft.js'
@@ -58,6 +59,7 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
   const [pickerOpen, setPickerOpen] = useState(false)
   const [reported, setReported] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const [quoting, setQuoting] = useState(null) // EUC-18: the request being written
   const dateRef = useRef(null)
   // The guest limit comes from the selected hall, so changing hall revalidates the count automatically.
   const hall = venue.halls.find((h) => h.hallId === booking.hallId) ?? venue.halls[0]
@@ -139,6 +141,43 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
     } finally {
       setChecking(false)
     }
+  }
+
+  // EUC-18 step 1: ask the venue for a price for this exact selection instead of booking at the listed price.
+  // Customers only; the slot must exist and not be booked or blocked (it isn't held during the negotiation).
+  async function requestQuote() {
+    if (checking) return
+    if (guestError) {
+      setStatus({ key: statusKey, kind: 'error', message: 'Fix the guest count first.' })
+      document.getElementById('booking-guests')?.focus()
+      return
+    }
+    if (!booking.date) {
+      setStatus({ key: statusKey, kind: 'error', message: 'Pick an event date first.' })
+      setPickerOpen(true)
+      return
+    }
+    const selection = { hallId: hall.hallId, date: booking.date, slot: booking.slot }
+    await requireAuth('quotation', async (user) => {
+      if (user.role !== 'customer') {
+        setStatus({ key: statusKey, kind: 'error', message: 'Quotations are requested from a customer account.' })
+        return
+      }
+      setChecking(true)
+      try {
+        const row = await findVenueSlot(venue.id, selection)
+        if (!row || row.status === 'booked' || row.status === 'blocked') {
+          const result = await checkSlot({ venueId: venue.id, ...selection, halls: venue.halls })
+          setStatus({ key: statusKey, kind: 'taken', message: takenMessage(row ? row.status : 'blocked', hall, slot, booking.date), alternatives: result.alternatives })
+          return
+        }
+        setQuoting({ slotId: row.slotId, hall, date: booking.date, slot: booking.slot, guests, menu: menu.menuId ? menu : null })
+      } catch (error) {
+        showFailure(error)
+      } finally {
+        setChecking(false)
+      }
+    })
   }
 
   return (
@@ -248,6 +287,14 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
             {checking && <span aria-hidden="true" className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" />}
             {checking ? 'Checking…' : 'Check availability'}
           </button>
+          <button
+            type="button"
+            onClick={requestQuote}
+            aria-disabled={checking || undefined}
+            className="flex h-11 cursor-pointer items-center justify-center rounded-[12px] border border-primary text-[14px] font-semibold text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            Request a quotation
+          </button>
           <p className="text-center text-xs text-muted-warm">Marketplace services included</p>
           <div role="status" aria-live="polite">
             {shown && <StatusMessage status={shown} hall={hall} onChange={onChange} />}
@@ -274,6 +321,7 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
         <p role="status" className="text-center text-[12px] text-muted-warm empty:hidden">{reported || ''}</p>
       </div>
       <ReportListingDialog venue={venue} open={reporting} onClose={() => setReporting(false)} onSent={setReported} />
+      <RequestQuoteDialog venue={venue} request={quoting} onClose={() => setQuoting(null)} onSent={(quotation) => navigate(`/quotations/${quotation.id}`)} />
     </div>
   )
 }

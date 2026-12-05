@@ -12,6 +12,7 @@ import { insertAudit } from '../admin/repository.js'
 import { bookingReference, loadBooking } from '../bookings/service.js'
 import { paisa } from '../owner/money.js'
 import { paymentsForAdmin } from '../payments/service.js'
+import { quotationsForBooking } from '../quotations/service.js'
 import * as repo from './repository.js'
 
 // REQ-48 / EUC-35 (srs-alignment #41). A dispute is raised on a booking by one of its two parties: the customer or
@@ -275,8 +276,8 @@ export async function adminListDisputes({ status, category, q, page, pageSize })
 }
 
 // REQ-48 "admin reviews booking, quotations, payments": the dispute with the booking (price snapshot, status
-// history from booking_events), its recorded payments (EUC-19) and both parties' contact details. Quotations
-// arrive with their module.
+// history from booking_events), the quotations it was agreed through (EUC-18), its recorded payments (EUC-19) and
+// both parties' contact details.
 export async function adminGetDispute(disputeId, { origin }) {
   const row = await repo.findDispute(pool, disputeId)
   if (!row) throw disputeNotFound()
@@ -298,6 +299,7 @@ export async function adminGetDispute(disputeId, { origin }) {
     },
     booking,
     payments: await paymentsForAdmin(row.booking_id),
+    quotations: await quotationsForBooking(row.booking_id),
   }
 }
 
