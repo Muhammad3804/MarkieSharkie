@@ -50,6 +50,8 @@ tags:
     description: In-app notifications for booking events and venue decisions (EUC-31, REQ-45).
   - name: Bookings
     description: Holds, bookings, cancellations and owner decisions (EUC-14, 15, 16, 24; docs/booking-engine.md).
+  - name: Payments
+    description: Advance and balance payments made outside the platform, recorded by the venue owner (EUC-19, REQ-25, REQ-26). Nothing is processed.
   - name: Disputes
     description: Problems with a booking raised by its customer or venue owner, and listing reports (EUC-35, REQ-48).
   - name: Invitations
@@ -1264,6 +1266,129 @@ paths:
                       name: { type: string }
                       rating: { type: number, description: new average of visible reviews }
                       reviewCount: { type: integer }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /bookings/{id}/payments:
+    get:
+      tags: [Payments]
+      operationId: listPayments
+      summary: "A booking's payment history and remaining balance (EUC-19 step 5, REQ-26)"
+      description: |
+        The booking's customer or its venue's owner (anyone else 404). Void entries stay in the history but are left
+        out of the totals. The customer doesn't see who entered a payment.
+      x-srs: [REQ-26, EUC-19]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The summary and the payments, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary: { $ref: '#/components/schemas/PaymentSummary' }
+                  payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/bookings/{id}/payments:
+    post:
+      tags: [Payments]
+      operationId: recordPayment
+      summary: 'Record an advance or balance payment made outside the platform (EUC-19 steps 1-6, REQ-25)'
+      description: |
+        The venue's owner only (another owner 404). Records only; nothing is charged or transferred. The booking
+        must be confirmed or completed (409 `NOT_PAYABLE`) and have an agreed amount (409 `NO_AGREED_AMOUNT`). The
+        booking row is locked; an amount above the balance is refused with 422 `AMOUNT_EXCEEDS_BALANCE` and nothing
+        is saved (EUC-19 3.1). A reference is required unless the method is cash; the date can't be in the future
+        or more than 2 years back. The customer gets a `payment.recorded` notification (REQ-26).
+      x-srs: [REQ-25, REQ-26, EUC-19]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [amount, type, method, paidOn]
+              properties:
+                amount: { $ref: '#/components/schemas/Money' }
+                type: { type: string, enum: [advance, balance] }
+                method: { $ref: '#/components/schemas/PaymentMethod' }
+                reference: { type: string, maxLength: 60, description: transaction ID, receipt or cheque number }
+                paidOn: { type: string, format: date, description: the day it was paid (Pakistan) }
+      responses:
+        '201':
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: '#/components/schemas/Payment' }
+                  summary: { $ref: '#/components/schemas/PaymentSummary' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '422':
+          description: '`AMOUNT_EXCEEDS_BALANCE`: more than the balance due (details point at `amount`).'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /owner/bookings/{id}/payments/{paymentId}/void:
+    post:
+      tags: [Payments]
+      operationId: voidPayment
+      summary: 'Void a payment entered by mistake, with a reason (EUC-19)'
+      description: |
+        The venue's owner only. The entry stays in the history, marked void, and leaves the totals; never deleted.
+        409 `ALREADY_VOID` the second time. The customer gets a `payment.voided` notification.
+      x-srs: [REQ-25, REQ-26, EUC-19]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: paymentId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 5, maxLength: 300 }
+      responses:
+        '200':
+          description: Voided.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payment: { $ref: '#/components/schemas/Payment' }
+                  summary: { $ref: '#/components/schemas/PaymentSummary' }
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
@@ -3358,7 +3483,7 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '200':
-          description: '{{ dispute, booking }}.'
+          description: '{{ dispute, booking, payments: {{ summary, payments }} }} (payments: EUC-19).'
           content:
             application/json:
               schema: { type: object, additionalProperties: true }
@@ -4179,8 +4304,43 @@ components:
         snapshot (menuPricePerHead, hallCharge, addOns with unitPrice, totalAmount, advancePercent, advanceDue), the
         policy snapshot, cancellationReason, refundPercent / refundAmount, events (history) on the detail, the
         customer's contact for the venue owner, and `review` (EUC-29: `{ id, rating, comment, createdAt, hidden }` or
-        null; a review an admin hid is shown to its author only). Money is a decimal string.
+        null; a review an admin hid is shown to its author only), `amountPaid` / `balanceDue` (EUC-19: recorded
+        payments, void ones excluded). Money is a decimal string.
       additionalProperties: true
+    PaymentMethod:
+      type: string
+      enum: [cash, bank_transfer, jazzcash, easypaisa, sadapay, cheque, other]
+    Payment:
+      type: object
+      description: A payment made outside the platform and recorded by the venue owner (EUC-19).
+      properties:
+        id: { type: string, format: uuid }
+        bookingId: { type: string, format: uuid }
+        amount: { $ref: '#/components/schemas/Money' }
+        type: { type: string, enum: [advance, balance] }
+        method: { $ref: '#/components/schemas/PaymentMethod' }
+        reference: { type: string }
+        paidOn: { type: string, format: date }
+        status: { type: string, enum: [recorded, void] }
+        recordedAt: { type: string, format: date-time }
+        recordedBy: { type: [string, 'null'], description: venue side and admins only }
+        void:
+          type: [object, 'null']
+          properties:
+            at: { type: string, format: date-time }
+            reason: { type: string }
+            by: { type: [string, 'null'], description: venue side and admins only }
+    PaymentSummary:
+      type: object
+      description: Computed, never stored. balance = totalAmount - paid (void entries excluded).
+      properties:
+        totalAmount: { $ref: '#/components/schemas/Money' }
+        advanceDue: { $ref: '#/components/schemas/Money' }
+        paid: { $ref: '#/components/schemas/Money' }
+        advancePaid: { $ref: '#/components/schemas/Money' }
+        balance: { $ref: '#/components/schemas/Money' }
+        paymentCount: { type: integer }
+        fullyPaid: { type: boolean }
     ReviewDecision:
       type: object
       required: [reason]
@@ -4352,6 +4512,10 @@ components:
         - SLOT_TAKEN
         - NOT_COMPLETED
         - ALREADY_REVIEWED
+        - NOT_PAYABLE
+        - NO_AGREED_AMOUNT
+        - AMOUNT_EXCEEDS_BALANCE
+        - ALREADY_VOID
         - SLOT_BOOKED
         - SLOT_HELD
         - SLOT_BLOCKED

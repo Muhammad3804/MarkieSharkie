@@ -54,7 +54,7 @@ Columns: ERD camelCase → snake_case (`heldUntil` → `held_until`, `menuPackag
 | booking_source | online, offline | REQ-23 |
 | quotation_status | proposed, countered, accepted, rejected, expired | REQ-24 |
 | payment_type | advance, balance | REQ-25 |
-| payment_status | recorded, received, void | chosen |
+| payment_status | recorded, received, void | chosen; the app writes `recorded` and `void` only (#47) |
 | add_on_type | sound_system, smd | REQ-34 |
 | verification_status | pending, genuine, flagged, approved, rejected | REQ-9, REQ-10 |
 | asset_type | model_3d, panorama_360, video_360 | REQ-11 |
@@ -161,6 +161,11 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **018 payment-tracking** (#47): on the ERD `payments` table, `recorded_by`, `created_at`, `voided_at`, `voided_by`,
+  `void_reason` (5–300); checks: `method` in cash / bank_transfer / jazzcash / easypaisa / sadapay / cheque / other,
+  `reference` 1–60 chars, `status = 'void'` exactly when `voided_at` and `void_reason` are set. `paid_at` holds the
+  day paid as noon Asia/Karachi. `bookings.advance_amount` = the non-void advance payments (kept in step by the
+  service). Down section drops them.
 - **017 notification-links** (#46): on the ERD `notifications` table, `kind` (exact event, e.g. `booking.confirmed`),
   `link` (in-app path only: one leading `/`, no spaces, ≤300), `read_at` (kept in step with `is_read` by a CHECK),
   title / message length checks, index `notifications_user_idx (user_id, sent_at DESC)`. Down section drops them.

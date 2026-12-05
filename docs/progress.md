@@ -3,7 +3,7 @@
 Read this at the start of every session. Update it at the end of every task (changelog entry, plus Current state,
 Decisions and TODO if they changed) and commit it with the code.
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Current state
 
@@ -565,6 +565,19 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-05: **EUC-19 Track Payments (REQ-25, REQ-26).** srs-alignment #47; migration **018** (`payments`:
+  `recorded_by`, `created_at`, void fields, method list / reference / void checks; no ERD column changed). Records
+  only, no gateway. Server: `modules/payments/` (`POST /owner/bookings/:id/payments`, `POST
+  /owner/bookings/:id/payments/:paymentId/void`, `GET /bookings/:id/payments`; booking row `FOR UPDATE`; > balance is
+  422 `AMOUNT_EXCEEDS_BALANCE`; 409 `NOT_PAYABLE` / `NO_AGREED_AMOUNT` / `ALREADY_VOID`; reference unless cash;
+  `advance_amount` kept = non-void advances; rate limit `paymentWrite`), `notifications/paymentNotices.js`
+  (`payment.recorded` / `payment.voided` to the customer, none for offline), bookings carry `amountPaid` /
+  `balanceDue`, the admin dispute view carries `payments`. Client: `api/payments.js`, `features/payments/`
+  (`PaymentsPanel` with totals, progress and history; `RecordPaymentDialog` with advance / full-balance shortcuts),
+  on the owner inbox (record, void with a reason) and My bookings (read-only, re-reads live on a payment
+  notification). Tests: `payments.test.js` (11, incl. 3 concurrent payments → one saved). Browser check 14/14 (owner
+  1512, customer 375 updating live).
+
 - 2026-12-05: **EUC-31 Receive Notifications (REQ-45).** srs-alignment #46; migration **017** (`notifications.kind`,
   `link`, `read_at`, checks, list index). Server: `modules/notifications/` (`notify()` in the change's transaction +
   `notification:new` after COMMIT to `user:<id>`; `GET /notifications`, `/unread-count`, `POST /:id/read`, `/read-all`
@@ -978,8 +991,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 - Socket.io runs in one API process (fine for the FYP); more instances would need the Redis adapter and sticky
   sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
-- Notifications for quotations and payments (UC-17, UC-18) wait for those modules (call `notify()`); disputes
-  and listing reports still notify by email only.
+- Notifications for quotations (UC-18) wait for that module (call `notify()`); payments notify since
+  2026-12-05 (in-app only, no payment email). Disputes and listing reports still notify by email only.
+- Payments (#47): the cancellation refund is still a % of the snapshot `advance_due`, not of the advance actually
+  recorded; booking `held` (accepted, awaiting advance) stays unused; an offline booking without an agreed amount
+  can't take payments (no way to set the amount afterwards).
 - Signed out at 360 px the header's Log in button overflows by 5 px (pre-existing, not fixed).
 - Server auth gaps: `/auth/login` has no `remember` (client workaround above); no OAuth (srs-alignment #22 is
   client-only now). The /admin pages still use mock data and have no /api/admin routes yet (server must check role)
@@ -1039,8 +1055,8 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   (per-guest tokens fix this). Changing the invitation changes the QR (the card is in the hash)
 - Oxlint doesn't flag undeclared identifiers in this config (a missing import only showed up in review); consider
   enabling `no-undef`
-- Disputes (#41): no quotation or payment records exist yet (out of scope), so the admin reviews the booking's price
-  snapshot, advance and recorded refund instead. Decision emails go to both parties; no in-app notifications centre
+- Disputes (#41): no quotation records exist yet, so the admin reviews the booking's price snapshot, recorded
+  payments (since 2026-12-05) and refund. Decision emails go to both parties; no in-app notifications centre
 - Dispute evidence photos uploaded but never attached to a dispute stay on disk (no clean-up job yet)
 - `/owner`: not built. Owners only see their last submission's status on `/host/submitted` (one per browser)
 - Admin: no auth (`TODO(auth)` RequireRole('admin') in `app/adminRoutes.jsx` / `app/router.jsx`); `CURRENT_ADMIN` is

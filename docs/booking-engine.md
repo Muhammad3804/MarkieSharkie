@@ -115,17 +115,33 @@ Three ways, all needed:
 
 ## Payments (REQ-25, REQ-26, EUC-19)
 
+Built 2026-12-05 (srs-alignment #47, `server/src/modules/payments/`):
+
 ```
-POST /api/bookings/:id/payments  { amount, type, method, reference, paidAt }   (owner only)
+POST /api/owner/bookings/:id/payments  { amount, type, method, reference, paidOn }   (venue owner, own venue)
   BEGIN
-    SELECT * FROM bookings WHERE booking_id=$1 FOR UPDATE;
+    SELECT ... FROM bookings WHERE booking_id=$1 FOR UPDATE OF b;      -- the only lock (no slot change)
+    status not confirmed / completed (/ held)      -> 409 NOT_PAYABLE
+    total_amount = 0 (offline booking, no amount)  -> 409 NO_AGREED_AMOUNT
     paid := SUM(amount) FROM payments WHERE booking_id=$1 AND status <> 'void'
-    balance := total_amount - paid
-    IF amount > balance -> 422 AMOUNT_EXCEEDS_BALANCE (EUC-19 3.1)
-    INSERT payment; if type='advance' UPDATE bookings.advance_amount += amount
-    INSERT notification for customer (REQ-26)
-  COMMIT
+    IF amount > total_amount - paid -> 422 AMOUNT_EXCEEDS_BALANCE (EUC-19 3.1), nothing saved
+    INSERT payment (recorded_by = owner); if type='advance' bookings.advance_amount := SUM(non-void advances)
+    notify(customer, 'payment.recorded')                                  (REQ-26, UC-17; none for offline)
+  COMMIT                                            -> notification:new to user:<customer> after the commit
+POST /api/owner/bookings/:id/payments/:paymentId/void  { reason }   lock booking, then payment; 409 ALREADY_VOID;
+  status 'void' + who / when / why (kept in the history, out of the totals); advance_amount re-summed;
+  notify(customer, 'payment.voided'). Any booking status (a mistake can be corrected after the event).
+GET  /api/bookings/:id/payments   the booking's customer or venue owner -> { summary, payments }
 ```
+
+- Methods: cash, bank_transfer, jazzcash, easypaisa, sadapay, cheque, other. Reference (transaction ID, receipt or
+  cheque number) required unless cash. `paidOn` not in the future, at most 2 years back.
+- Money is compared in integer paisa (`owner/money.js`); totals come from SQL `numeric`.
+- Bookings carry `amountPaid` / `balanceDue` (lateral sum in `BOOKING_FROM`). The admin's dispute view (REQ-48)
+  includes `payments`.
+- Not changed: the owner still confirms `requested -> confirmed` directly; the booking `held` state (accepted,
+  awaiting advance) stays unused. The cancellation refund is still a % of `advance_due` (the snapshot), not of the
+  advance actually recorded.
 
 Balance is always computed, never stored separately. No payment gateway, ever.
 

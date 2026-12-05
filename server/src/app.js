@@ -15,6 +15,7 @@ import { usersRouter } from './modules/users/routes.js'
 import { venuesRouter } from './modules/venues/routes.js'
 import { ownerRouter } from './modules/owner/routes.js'
 import { bookingsRouter } from './modules/bookings/routes.js'
+import { paymentsRouter } from './modules/payments/routes.js'
 import { invitationsRouter } from './modules/invitations/routes.js'
 import { adminReviewsRouter, reviewReportsRouter } from './modules/reviews/routes.js'
 import { notificationsRouter } from './modules/notifications/routes.js'
@@ -127,6 +128,7 @@ export function createApp({ logger = defaultLogger, rateLimits: overrides = AUTH
     ['/api', usersRouter()],
     ['/api', venuesRouter({ rateLimits })],
     ['/api', bookingsRouter({ rateLimits })],
+    ['/api', paymentsRouter({ rateLimits })],
     ['/api', invitationsRouter({ rateLimits })],
     ['/api/owner', ownerRouter({ rateLimits })],
     ['/api', reviewReportsRouter({ rateLimits })],

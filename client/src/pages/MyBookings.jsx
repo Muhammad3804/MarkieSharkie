@@ -9,6 +9,9 @@ import { canReportProblem } from '../features/disputes/ui.js'
 import RsvpSummary from '../features/invitations/RsvpSummary.jsx'
 import StatusBadge from '../features/booking/StatusBadge.jsx'
 import WriteReviewDialog from '../features/reviews/WriteReviewDialog.jsx'
+import PaymentsPanel from '../features/payments/PaymentsPanel.jsx'
+import { showsPayments } from '../features/payments/rules.js'
+import { useNotificationState } from '../features/notifications/store.js'
 import StarRow from '../components/venue/StarRow.jsx'
 import { downloadIcs } from '../features/booking/ics.js'
 import { policyInfo, refundFor } from '../features/booking/pricing.js'
@@ -48,6 +51,15 @@ function CustomerBookings() {
   const noticeRef = useRef(null)
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const [today] = useState(todayKey)
+
+  // A booking or payment notification while the page is open (the venue confirmed, recorded a payment...): read
+  // again so the card shows it without a reload (EUC-19 step 5, EUC-31).
+  const { version: noticeVersion, latest } = useNotificationState()
+  const [seenNotice, setSeenNotice] = useState(noticeVersion)
+  if (noticeVersion !== seenNotice) {
+    setSeenNotice(noticeVersion)
+    if (latest && (latest.type === 'payment' || latest.type === 'booking')) setVersion((v) => v + 1)
+  }
 
   // The venue may confirm or reject meanwhile: read again when the tab comes back into view.
   useEffect(() => {
@@ -203,6 +215,7 @@ function BookingCard({ booking, invite, problem, today, onCancel, onReport, onRe
         </div>
       </dl>
       <StatusNote booking={booking} />
+      {showsPayments(booking) && <PaymentsPanel booking={booking} />}
       {booking.review && <YourReview review={booking.review} />}
       {invite && <RsvpSummary summary={invite} booking={booking} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">

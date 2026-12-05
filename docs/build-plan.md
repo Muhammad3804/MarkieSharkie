@@ -38,7 +38,7 @@ Protect the core differentiators first: booking engine (hold + no double booking
 
 ## Phase 5: Quotations, payments, add-ons (REQ-24 to 26, 34, 35, EUC-18, 19, 24)
 - [ ] Quotation rounds + expiry job
-- [ ] Payment recording + balance
+- [x] Payment recording + balance (2026-12-05, EUC-19, #47: record / void, history + balance for both sides, customer notified)
 - [ ] Add-ons and menu on a booking, totals
 
 ## Phase 6: Notifications and reviews (REQ-42 to 45, EUC-29 to 31)

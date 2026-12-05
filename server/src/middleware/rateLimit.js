@@ -26,6 +26,7 @@ export const AUTH_RATE_LIMITS = Object.freeze({
   reviewWrite: { windowMs: 60 * MINUTE, limit: 30 }, // EUC-29: one review per booking; this only stops floods
   // Holds, bookings, cancels and owner decisions (EUC-14 to 16), per IP.
   bookingWrite: { windowMs: 15 * MINUTE, limit: 300 },
+  paymentWrite: { windowMs: 15 * MINUTE, limit: 300 }, // EUC-19: the owner records / voids payments
   // Guest invitation links (no account, REQ-38): reading, and replying.
   inviteGuest: { windowMs: 15 * MINUTE, limit: 300 },
   inviteRsvp: { windowMs: 15 * MINUTE, limit: 60 },

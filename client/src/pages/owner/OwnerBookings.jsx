@@ -14,6 +14,11 @@ import { bookingReference, slotPreset } from '../../lib/booking.js'
 import { formatEventDate, todayKey } from '../../lib/format.js'
 import { formatAmount } from '../../lib/money.js'
 import { formatPkMobile } from '../../lib/phone.js'
+import { voidPayment } from '../../api/payments.js'
+import PaymentsPanel from '../../features/payments/PaymentsPanel.jsx'
+import { showsPayments } from '../../features/payments/rules.js'
+import RecordPaymentDialog from '../../features/payments/RecordPaymentDialog.jsx'
+import { useToast } from '../../features/admin/toastContext.js'
 
 // /owner/bookings: the venue owner's booking inbox (EUC-15, REQ-21). Requests to confirm or reject (with a reason),
 // confirmed events, and past or cancelled ones, from GET /api/owner/bookings. Tab, venue and page live in the URL.
@@ -48,7 +53,8 @@ function Inbox() {
   const [result, setResult] = useState({ key: null, status: 'loading', data: null })
   const [attempt, setAttempt] = useState(0)
   const [venues, setVenues] = useState([])
-  const [dialog, setDialog] = useState(null) // { kind: 'confirm' | 'reject', booking }
+  const [dialog, setDialog] = useState(null) // { kind: 'confirm' | 'reject' | 'cancel-offline' | 'record' | 'void', booking, payment? }
+  const toast = useToast()
   const [problems, setProblems] = useState({}) // open disputes by booking id (REQ-48)
   const [reporting, setReporting] = useState(null)
   const reload = useCallback(() => setAttempt((n) => n + 1), [])
@@ -170,7 +176,7 @@ function Inbox() {
         <>
           <ul className="mt-6 grid gap-4">
             {rows.map((b) => (
-              <InboxCard key={b.bookingId} booking={b} problem={problems[b.bookingId]} onReport={() => setReporting(b)} onAction={(kind) => setDialog({ kind, booking: b })} />
+              <InboxCard key={b.bookingId} booking={b} problem={problems[b.bookingId]} onReport={() => setReporting(b)} onAction={(kind, payment) => setDialog({ kind, booking: b, payment })} />
             ))}
           </ul>
           {data.pageCount > 1 && (
@@ -190,6 +196,33 @@ function Inbox() {
       )}
 
       <ReportProblemDialog booking={reporting} otherSide="The customer" onClose={() => setReporting(null)} />
+      {/* EUC-19: record a payment made outside the platform; void a wrong entry (kept in the history). */}
+      <RecordPaymentDialog
+        booking={dialog?.kind === 'record' ? dialog.booking : null}
+        onClose={() => setDialog(null)}
+        onSaved={({ payment, summary }) => {
+          setDialog(null)
+          reload()
+          toast(`${formatAmount(payment.amount, 'Rs.')} recorded. ${summary.fullyPaid ? 'The booking is fully paid.' : `Balance due: ${formatAmount(summary.balance, 'Rs.')}.`}`)
+        }}
+      />
+      <ConfirmDialog
+        open={dialog?.kind === 'void'}
+        title={dialog?.payment && `Void the ${formatAmount(dialog.payment.amount, 'Rs.')} payment?`}
+        body={dialog?.payment && `Recorded for ${formatEventDate(dialog.payment.paidOn)}. It stays in the history marked as void and no longer counts towards the total paid.${dialog.booking.source === 'offline' ? '' : ' The customer sees the reason.'}`}
+        confirmLabel="Void payment"
+        tone="danger"
+        field={{ label: 'Why is this entry wrong?', required: true, minLength: 5, tooShort: 'Write at least 5 characters.', hint: 'e.g. “Typed 70,000 instead of 7,000.”' }}
+        onClose={() => setDialog(null)}
+        onConfirm={async (reason) => {
+          try {
+            const { summary } = await voidPayment(dialog.booking.bookingId, dialog.payment.id, reason)
+            return `Payment voided. Balance due: ${formatAmount(summary.balance, 'Rs.')}.`
+          } finally {
+            reload()
+          }
+        }}
+      />
       <ConfirmDialog
         open={dialog?.kind === 'cancel-offline'}
         title={dialog && `Cancel ${dialog.booking.eventName || 'this offline booking'}?`}
@@ -325,6 +358,7 @@ function InboxCard({ booking: b, problem, onReport, onAction }) {
           </p>
         )}
       </div>
+      {showsPayments(b) && <PaymentsPanel booking={b} owner onRecord={() => onAction('record')} onVoid={(payment) => onAction('void', payment)} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <span className="mr-auto text-[13px] text-muted-warm">
           Ref <span className="font-semibold tabular-nums text-ink">{bookingReference(b.bookingId)}</span>

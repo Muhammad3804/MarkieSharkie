@@ -317,7 +317,8 @@ const BOOKING_COLUMNS = `
     ORDER BY i.is_cover DESC, i.sort_order LIMIT 1) AS cover_url,
   (SELECT jsonb_build_object('id', r.review_id, 'rating', r.rating, 'comment', r.comment, 'createdAt', r.created_at,
                              'hidden', r.removed_at IS NOT NULL)
-     FROM reviews r WHERE r.booking_id = b.booking_id) AS review`
+     FROM reviews r WHERE r.booking_id = b.booking_id) AS review,
+  pay.paid AS amount_paid, (b.total_amount - pay.paid)::numeric(12, 2) AS balance_due`
 
 const BOOKING_FROM = `
   FROM bookings b
@@ -325,7 +326,9 @@ const BOOKING_FROM = `
   JOIN venues v ON v.venue_id = b.venue_id
   LEFT JOIN halls h ON h.hall_id = COALESCE(b.hall_id, s.hall_id)
   LEFT JOIN menu_packages m ON m.menu_id = b.menu_package_id
-  LEFT JOIN users u ON u.user_id = b.customer_id`
+  LEFT JOIN users u ON u.user_id = b.customer_id
+  LEFT JOIN LATERAL (SELECT COALESCE(sum(p.amount), 0)::numeric(12, 2) AS paid FROM payments p
+                      WHERE p.booking_id = b.booking_id AND p.status <> 'void') pay ON true`
 
 const FIND_BOOKING_SQL = `SELECT ${BOOKING_COLUMNS} ${BOOKING_FROM} WHERE b.booking_id = $1`
 

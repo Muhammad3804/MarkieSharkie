@@ -248,6 +248,9 @@ function toBooking(row, addOns = [], events = null, { view }) {
     advancePercent: row.advance_percent ?? 0,
     advanceDue: row.advance_due,
     advanceAmount: row.advance_amount,
+    // EUC-19 / REQ-26: recorded payments (void entries excluded) and what is still due.
+    amountPaid: row.amount_paid,
+    balanceDue: row.balance_due,
     cancellationReason: row.cancellation_reason,
     refundPercent: row.refund_percent,
     refundAmount: row.refund_amount,
@@ -432,7 +435,7 @@ async function ownerTransition(user, bookingId, { origin }, change) {
   return result
 }
 
-// EUC-15 / REQ-21: confirm (requested -> confirmed directly; 'held' = awaiting advance waits for payments, #38).
+// EUC-15 / REQ-21: confirm (requested -> confirmed directly; payments are recorded on confirmed bookings, #38, #47).
 export const confirmBooking = (user, bookingId, ctx) =>
   ownerTransition(user, bookingId, ctx, async (client, b) => {
     if (!['requested', 'held'].includes(b.status)) throw invalidTransition(b.status, 'confirmed')

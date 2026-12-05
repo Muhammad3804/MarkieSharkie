@@ -636,7 +636,18 @@ CREATE TABLE payments (
   method     text           NOT NULL,                                        -- cash, bank transfer, JazzCash, Easypaisa...
   status     payment_status NOT NULL DEFAULT 'recorded',
   reference  text,
-  paid_at    timestamptz    NOT NULL
+  paid_at    timestamptz    NOT NULL,
+  -- [Design] #47 (migration 018): who entered it and when; a wrong entry is voided with a reason, never deleted
+  recorded_by uuid        REFERENCES users(user_id),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  voided_at   timestamptz,
+  voided_by   uuid        REFERENCES users(user_id),
+  void_reason text        CHECK (char_length(void_reason) BETWEEN 5 AND 300),
+  CONSTRAINT payments_method CHECK (
+    method IN ('cash', 'bank_transfer', 'jazzcash', 'easypaisa', 'sadapay', 'cheque', 'other')
+  ),
+  CONSTRAINT payments_reference_len CHECK (char_length(reference) BETWEEN 1 AND 60),
+  CONSTRAINT payments_void CHECK ((status = 'void') = (voided_at IS NOT NULL AND void_reason IS NOT NULL))
 );
 CREATE INDEX payments_booking_idx ON payments(booking_id);
 -- REQ-25 "reject an amount larger than the balance" is checked in the service inside the same
