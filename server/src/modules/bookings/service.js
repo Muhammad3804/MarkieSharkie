@@ -259,6 +259,22 @@ function toBooking(row, addOns = [], events = null, { view }) {
     // EUC-19 / REQ-26: recorded payments (void entries excluded) and what is still due.
     amountPaid: row.amount_paid,
     balanceDue: row.balance_due,
+    // EUC-32 / REQ-46: outdoor venue or hall, the active weather advisory (or null), and the latest forecast check.
+    outdoor: row.outdoor,
+    weather: row.outdoor
+      ? {
+          advisory: row.weather_advisory
+            ? { ...row.weather_advisory, updatedAt: new Date(row.weather_advisory.updatedAt).toISOString() }
+            : null,
+          check: row.weather_check
+            ? {
+                status: row.weather_check.status,
+                checkedAt: new Date(row.weather_check.checkedAt).toISOString(),
+                summary: row.weather_check.summary ?? null,
+              }
+            : null,
+        }
+      : null,
     cancellationReason: row.cancellation_reason,
     refundPercent: row.refund_percent,
     refundAmount: row.refund_amount,
@@ -278,6 +294,8 @@ function toBooking(row, addOns = [], events = null, { view }) {
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     // The owner needs to reach the customer; the customer already knows themselves (NFR-8: no extra exposure).
+    // The customer reaches the venue on its business number once the venue has confirmed (EUC-32 step 6).
+    ...(view === 'customer' && ['confirmed', 'completed'].includes(row.status) ? { venuePhone: row.venue_phone } : {}),
     ...(view === 'owner'
       ? {
           customer: {

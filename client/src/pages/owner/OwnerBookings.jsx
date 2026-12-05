@@ -18,6 +18,7 @@ import { voidPayment } from '../../api/payments.js'
 import PaymentsPanel from '../../features/payments/PaymentsPanel.jsx'
 import { showsPayments } from '../../features/payments/rules.js'
 import RecordPaymentDialog from '../../features/payments/RecordPaymentDialog.jsx'
+import WeatherAdvisory from '../../features/weather/WeatherAdvisory.jsx'
 import { useToast } from '../../features/admin/toastContext.js'
 
 // /owner/bookings: the venue owner's booking inbox (EUC-15, REQ-21). Requests to confirm or reject (with a reason),
@@ -361,6 +362,7 @@ function InboxCard({ booking: b, problem, onReport, onAction }) {
           </p>
         )}
       </div>
+      {b.status === 'confirmed' && <WeatherAdvisory weather={b.weather} owner />}
       {showsPayments(b) && <PaymentsPanel booking={b} owner onRecord={() => onAction('record')} onVoid={(payment) => onAction('void', payment)} />}
       <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
         <span className="mr-auto text-[13px] text-muted-warm">

@@ -318,7 +318,16 @@ const BOOKING_COLUMNS = `
   (SELECT jsonb_build_object('id', r.review_id, 'rating', r.rating, 'comment', r.comment, 'createdAt', r.created_at,
                              'hidden', r.removed_at IS NOT NULL)
      FROM reviews r WHERE r.booking_id = b.booking_id) AS review,
-  pay.paid AS amount_paid, (b.total_amount - pay.paid)::numeric(12, 2) AS balance_due`
+  pay.paid AS amount_paid, (b.total_amount - pay.paid)::numeric(12, 2) AS balance_due,
+  (SELECT jsonb_build_object('condition', wa.condition, 'severity', wa.severity, 'message', wa.message,
+                             'rainChance', round(wa.rain_probability * 100), 'updatedAt', wa.updated_at)
+     FROM weather_advisories wa WHERE wa.booking_id = b.booking_id AND wa.cleared_at IS NULL
+    ORDER BY CASE wa.severity WHEN 'severe' THEN 0 WHEN 'high' THEN 1 WHEN 'moderate' THEN 2 ELSE 3 END LIMIT 1)
+    AS weather_advisory,
+  (SELECT jsonb_build_object('status', wc.status, 'checkedAt', wc.checked_at, 'summary', wc.summary)
+     FROM weather_checks wc WHERE wc.booking_id = b.booking_id) AS weather_check,
+  (v.venue_type IN ('outdoor', 'semi_outdoor') OR h.setting IN ('outdoor', 'semi_outdoor')) AS outdoor,
+  (SELECT vo.contact_number FROM venue_owners vo WHERE vo.user_id = v.owner_id) AS venue_phone`
 
 const BOOKING_FROM = `
   FROM bookings b

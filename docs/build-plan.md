@@ -58,7 +58,7 @@ Protect the core differentiators first: booking engine (hold + no double booking
 - [ ] AI decor preview (stretch)
 
 ## Phase 10: Weather and admin (REQ-46 to 48, EUC-32 to 35)
-- [ ] Weather adapter + job + advisory banner
+- [x] Weather adapter + job + advisory banner (2026-12-05, EUC-32, #50: OpenWeatherMap free 5-day forecast, fake without a key)
 - [ ] Admin bookings oversight (users, review moderation, flagged images, disputes, listing reports and the audit log done by 2026-11-23)
 
 ## Phase 11: Polish and release

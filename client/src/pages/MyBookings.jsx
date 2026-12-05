@@ -10,6 +10,7 @@ import RsvpSummary from '../features/invitations/RsvpSummary.jsx'
 import StatusBadge from '../features/booking/StatusBadge.jsx'
 import WriteReviewDialog from '../features/reviews/WriteReviewDialog.jsx'
 import PaymentsPanel from '../features/payments/PaymentsPanel.jsx'
+import WeatherAdvisory from '../features/weather/WeatherAdvisory.jsx'
 import { showsPayments } from '../features/payments/rules.js'
 import { useNotificationState } from '../features/notifications/store.js'
 import StarRow from '../components/venue/StarRow.jsx'
@@ -59,7 +60,7 @@ function CustomerBookings() {
   const [seenNotice, setSeenNotice] = useState(noticeVersion)
   if (noticeVersion !== seenNotice) {
     setSeenNotice(noticeVersion)
-    if (latest && (latest.type === 'payment' || latest.type === 'booking')) setVersion((v) => v + 1)
+    if (latest && ['payment', 'booking', 'weather'].includes(latest.type)) setVersion((v) => v + 1)
   }
 
   // The venue may confirm or reject meanwhile: read again when the tab comes back into view.
@@ -216,6 +217,8 @@ function BookingCard({ booking, invite, problem, today, onCancel, onReport, onRe
         </div>
       </dl>
       <StatusNote booking={booking} />
+      {/* EUC-32: heavy rain / thunderstorm warning for an outdoor event (only while it's coming up). */}
+      {isUpcoming(booking) && <WeatherAdvisory weather={booking.weather} venueName={booking.venueName} venuePhone={booking.venuePhone} />}
       {showsPayments(booking) && <PaymentsPanel booking={booking} />}
       {booking.review && <YourReview review={booking.review} />}
       {invite && <RsvpSummary summary={invite} booking={booking} />}

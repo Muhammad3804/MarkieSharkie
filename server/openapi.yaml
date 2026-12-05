@@ -1601,6 +1601,34 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /bookings/{id}/weather:
+    get:
+      tags: [Bookings]
+      operationId: getBookingWeather
+      summary: "The booking's weather advisories and latest forecast check (EUC-32 step 5, REQ-46)"
+      description: |
+        The booking's customer or its venue's owner (anyone else 404). `watched` is true for an outdoor or
+        semi-outdoor venue or hall with a location; `reason` says why it isn't checked yet (indoor, no_location,
+        too_early: checks start 5 days before, past). `check` is the latest forecast check (ok / failed / out_of_range,
+        with a summary); `advisories` are heavy rain / thunderstorm warnings, active first (cleared ones keep
+        `clearedAt`). Advisories are made by a server job (every 30 min; each booking every 6 h, retried sooner after a
+        failed call), never by this read. Forecasts: OpenWeatherMap free 5-day plan (server side only).
+      x-srs: [REQ-46, EUC-32]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{ weather: { watched, reason, checksFromDays, check, advisories } }'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /bookings/{id}/payments:
     get:
       tags: [Payments]
@@ -4884,7 +4912,8 @@ components:
         policy snapshot, cancellationReason, refundPercent / refundAmount, events (history) on the detail, the
         customer's contact for the venue owner, and `review` (EUC-29: `{ id, rating, comment, createdAt, hidden }` or
         null; a review an admin hid is shown to its author only), `amountPaid` / `balanceDue` (EUC-19: recorded
-        payments, void ones excluded). Money is a decimal string.
+        payments, void ones excluded), `outdoor` and `weather` (EUC-32: `{ advisory, check }` for outdoor places, else
+        null), `venuePhone` for the customer once confirmed. Money is a decimal string.
       additionalProperties: true
     Attendant:
       type: object

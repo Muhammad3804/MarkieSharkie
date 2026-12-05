@@ -565,6 +565,17 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-05: **EUC-32 View Weather Advisory (REQ-46).** srs-alignment #50; migration **021** (advisory details /
+  updated / cleared, `weather_checks`). Server: `integrations/weather.js` (OpenWeatherMap free 5-day forecast, key
+  from `OPENWEATHER_API_KEY`, never logged; fake forecaster without a key: `WEATHER_FAKE_FORECAST` clear / rain /
+  storm; new env `WEATHER_FAKE_FORECAST`, `WEATHER_TIMEOUT_MS`, both empty in `.env.example`), `modules/weather/`
+  (`assess.js` pure rules, `runWeatherChecks` one call per venue, per-booking advisory lock, notify on new / returning
+  advisory and on clearing, retry backoff; `checkBookingNow`; `GET /bookings/:id/weather`; job every 30 min in
+  `server.js`; `npm run weather:check`), bookings carry `outdoor`, `weather`, `venuePhone` (customer, confirmed).
+  Client: `features/weather/WeatherAdvisory.jsx` on My bookings (banner + "Call the venue", or "forecast looks
+  fine") and the owner's confirmed cards; notification icons for weather, payment and quotation. Tests:
+  `weather.test.js` (9). Browser check 13/13 (1512 / 375, storm then clear, test forecast for that booking only).
+
 - 2026-12-05: **EUC-28 QR check-in (REQ-40, REQ-41, SYS-03) + copyable invite links.** srs-alignment #49; migration
   **020** (sealed guest link / attendant code columns, unique access-code hash, `check_ins.booking_id`). Server:
   `lib/sealed.js` (AES-256-GCM + HMAC with HKDF keys), `modules/checkin/` (`codes.js` tickets / access codes in
@@ -1020,6 +1031,9 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
 - Quotations (UC-18) and payments (UC-17) notify in-app only since 2026-12-05 (no emails). Disputes and listing
   reports still notify by email only.
+- Weather (#50): `OPENWEATHER_API_KEY` is empty in `.env`, so the fake forecast (clear) is used until a key is
+  pasted there; the dev server's job writes `weather_checks` rows for upcoming outdoor bookings (normal behaviour).
+  Advisories are in-app only (no email).
 - QR check-in (#49): scans only count on the event day (Pakistan time), so a demo needs a booking for today; the
   guest's page has no offline cache yet (PWA task), so guests should "Save ticket" as an image; signed-out pages log
   a 401 from the session check on load (pre-existing, harmless).

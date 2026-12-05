@@ -181,7 +181,7 @@ Customer can cancel `requested | held | confirmed` bookings when `slot.date > to
 | release-expired-holds | 30 s | REQ-18 |
 | expire-quotations | 30 s + before reads (built #48) | `proposed` rows with `valid_until < today` → `expired`, notify both (EUC-18 5.1) |
 | complete-bookings | daily 03:00 PKT | `confirmed` bookings whose slot date has passed → `completed` |
-| weather-advisory | every 6 h | `confirmed` bookings, venue `outdoor/semi_outdoor`, event within forecast range (5 days) → fetch, insert advisory on heavy rain/thunderstorm (REQ-46) |
+| weather-advisory | job every 30 min, each booking every 6 h (3 h on the last day), failures retried after 30 min doubling to 6 h (built #50) | `confirmed` bookings at an outdoor / semi-outdoor venue or hall with a location, event today to 5 days ahead → one forecast per venue → advisory on heavy rain / thunderstorm in the event's hours (+2 h before), cleared if a later forecast is good; customer notified (REQ-46). `npm run weather:check` runs a pass now |
 | refresh-google-reviews | daily | re-fetch for venues with `google_place_id` |
 
 Use `node-cron` in the API process for the FYP. Jobs must be idempotent (safe to run twice).

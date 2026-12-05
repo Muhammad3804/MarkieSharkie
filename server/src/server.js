@@ -3,6 +3,7 @@ import { env } from './config/env.js' // validates env first; exits with a clear
 import { createApp } from './app.js'
 import { startBookingJobs } from './modules/bookings/jobs.js'
 import { startVenueJobs } from './modules/venues/jobs.js'
+import { startWeatherJobs } from './modules/weather/jobs.js'
 import { releaseHoldsOfCustomer } from './modules/bookings/service.js'
 import { attachRealtime, closeRealtime } from './realtime/index.js'
 import { pool } from './db/pool.js'
@@ -22,6 +23,7 @@ server.listen(env.port, async () => {
   }
   startBookingJobs() // REQ-18 hold release + expiring stale requests
   startVenueJobs() // #42 retry failed AI checks and undelivered owner emails
+  startWeatherJobs() // REQ-46 weather advisories for outdoor events (EUC-32)
 })
 
 let shuttingDown = false

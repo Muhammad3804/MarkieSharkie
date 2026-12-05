@@ -895,8 +895,28 @@ CREATE TABLE weather_advisories (
   severity         severity    NOT NULL,
   message          text        NOT NULL,
   issued_at        timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (booking_id, forecast_date, condition)                              -- don't spam the same warning
+  UNIQUE (booking_id, forecast_date, condition),                             -- don't spam the same warning
+  -- [Design] #50 (migration 021): the forecast behind it, when refreshed, and when a later forecast cleared it
+  details          jsonb,
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  cleared_at       timestamptz,
+  CONSTRAINT weather_advisories_condition CHECK (condition IN ('heavy_rain', 'thunderstorm')),
+  CONSTRAINT weather_advisories_message_len CHECK (char_length(message) BETWEEN 1 AND 500)
 );
+CREATE TRIGGER weather_advisories_updated_at BEFORE UPDATE ON weather_advisories
+  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- [Design] #50 (migration 021): the latest forecast check per booking (EUC-32 2.1 "try again later").
+CREATE TABLE weather_checks (
+  booking_id    uuid        PRIMARY KEY REFERENCES bookings(booking_id) ON DELETE CASCADE,
+  status        text        NOT NULL CHECK (status IN ('ok', 'failed', 'out_of_range')),
+  checked_at    timestamptz NOT NULL DEFAULT now(),
+  next_check_at timestamptz NOT NULL,
+  attempts      int         NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  last_error    text        CHECK (char_length(last_error) <= 200),
+  summary       jsonb
+);
+CREATE INDEX weather_checks_due_idx ON weather_checks (next_check_at);
 
 -- =====================================================================
 -- Decor marketplace and AI decor preview

@@ -61,6 +61,14 @@ const schema = z.object({
   ),
   // Where uploaded files are stored (local disk adapter) and the public origin used in file URLs. Defaults:
   // server/uploads and the address the request came in on.
+  // REQ-46 weather advisory (integrations/weather.js): OpenWeatherMap free 5-day forecast. No key = the fake
+  // forecaster; WEATHER_FAKE_FORECAST picks what it says (clear by default; rain / storm to demo an advisory).
+  OPENWEATHER_API_KEY: z.string().trim().default(''),
+  WEATHER_TIMEOUT_MS: z.preprocess((v) => (v === '' ? undefined : v), int(8000, { min: 1000, max: 30_000 })),
+  WEATHER_FAKE_FORECAST: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z.enum(['clear', 'rain', 'storm']).default('clear'),
+  ),
   UPLOADS_DIR: z.string().trim().default(''),
   PUBLIC_API_ORIGIN: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
   MAIL_FROM: z.preprocess(
@@ -126,6 +134,13 @@ export function parseEnv(raw) {
       apiSecret: e.SIGHTENGINE_API_SECRET,
       timeoutMs: e.IMAGE_DETECTION_TIMEOUT_MS,
       fallbackThreshold: e.AI_IMAGE_REJECT_THRESHOLD,
+    }),
+    weather: Object.freeze({
+      // Tests never call the real API, whatever .env says; they set their own forecaster.
+      provider: !isTest && e.OPENWEATHER_API_KEY ? 'openweathermap' : 'fake',
+      apiKey: e.OPENWEATHER_API_KEY,
+      timeoutMs: e.WEATHER_TIMEOUT_MS,
+      fakeForecast: e.WEATHER_FAKE_FORECAST,
     }),
     uploadsDir: e.UPLOADS_DIR,
     publicApiOrigin: e.PUBLIC_API_ORIGIN ? e.PUBLIC_API_ORIGIN.replace(/\/$/, '') : null,

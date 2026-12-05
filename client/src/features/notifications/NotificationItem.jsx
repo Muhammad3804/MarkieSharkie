@@ -17,6 +17,9 @@ function ago(iso, now = Date.now()) {
 const ICONS = {
   booking: 'M7 3v2M17 3v2M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm4 8 2 2 4-4',
   venue_approval: 'M4 20h16M6 20V9l6-5 6 5v11M10 20v-5h4v5',
+  weather: 'M7 16a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 7a4.5 4.5 0 0 1 .5 9M12 13l-2 4h4l-2 4',
+  payment: 'M3 7h18v12H3zM3 11h18M7 15h3',
+  quotation: 'M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5',
   default: 'M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8Zm4 12a2 2 0 0 0 4 0',
 }
 

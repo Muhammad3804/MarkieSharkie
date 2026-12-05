@@ -161,6 +161,10 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **021 weather-advisories** (#50): on the ERD `weather_advisories`, `details` (jsonb: hours, rain mm, chance, wind,
+  source), `updated_at` (+ trigger), `cleared_at`, checks (condition heavy_rain / thunderstorm, message 1–500). New
+  `weather_checks` (one per booking: status ok / failed / out_of_range, checked_at, next_check_at, attempts,
+  last_error ≤200, summary jsonb; index on next_check_at). Down section drops them.
 - **020 qr-check-in** (#49): `guests.invite_link_enc` and `attendants.access_code_enc` (the link token / access code
   sealed with AES-256-GCM, key from HKDF of the server secret, so the host can copy them again; the lookup columns keep
   only a sha256), unique `attendants.access_code_hash`, attendant name 1–60, `check_ins.booking_id` (+ index) so
