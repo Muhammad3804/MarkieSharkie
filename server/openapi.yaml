@@ -58,6 +58,8 @@ tags:
     description: Problems with a booking raised by its customer or venue owner, and listing reports (EUC-35, REQ-48).
   - name: Invitations
     description: Event invitations, guests and replies by personal link (EUC-25, 26, 27).
+  - name: Check-in
+    description: 'QR check-in at the door - the host settings and attendants, and the attendant session and scans (EUC-28, REQ-40, REQ-41, SYS-03).'
   - name: Health
   - name: Auth
     description: UC-01 Register, UC-02 Log In, UC-03 Log Out (EUC-01, EUC-02)
@@ -1888,6 +1890,250 @@ paths:
               schema: { type: object, properties: { data: { type: array, items: { type: object } } } }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /invitations/{id}/qr:
+    put:
+      tags: [Check-in]
+      operationId: setQrCheckIn
+      summary: 'Turn QR check-in on or off for the event (REQ-40)'
+      description: |
+        The booking's customer only (others 404). On: every guest (and any added later) gets a unique QR ticket, shown
+        on their invitation page; turning it on needs a confirmed, upcoming booking. Off: tickets are kept, scans are
+        refused (409 `QR_DISABLED`). Mirrors `bookings.qr_check_in_enabled`.
+      x-srs: [REQ-40, EUC-28]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200':
+          description: '{{ qrEnabled }}'
+          content:
+            application/json:
+              schema: { type: object, properties: { qrEnabled: { type: boolean } } }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /invitations/{id}/checkin:
+    get:
+      tags: [Check-in]
+      operationId: getCheckInOverview
+      summary: 'Attendance count, attendants with their check-in links, latest scans (REQ-41)'
+      x-srs: [REQ-41, EUC-28]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: '{{ event, attendance: CheckInAttendance, attendants: Attendant[], recent: Scan[] }}'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /invitations/{id}/attendants:
+    post:
+      tags: [Check-in]
+      operationId: addAttendant
+      summary: 'Add an attendant and get their copyable check-in link and access code (REQ-3)'
+      description: |
+        The booking's customer, confirmed booking, before check-in closes; up to 10 (409 `TOO_MANY_ATTENDANTS`). The
+        code (XXXXX-XXXXX) and link (`/checkin#code=...`) stay copyable from the overview (kept encrypted; the lookup
+        column has only a hash).
+      x-srs: [REQ-3, EUC-28]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attendant: { $ref: '#/components/schemas/Attendant' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /invitations/{id}/attendants/{attendantId}/reset:
+    post:
+      tags: [Check-in]
+      operationId: resetAttendant
+      summary: 'A new code and link for an attendant; the old ones and any open session stop working'
+      x-srs: [REQ-3, EUC-28]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: attendantId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Reset.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  attendant: { $ref: '#/components/schemas/Attendant' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /invitations/{id}/attendants/{attendantId}:
+    delete:
+      tags: [Check-in]
+      operationId: removeAttendant
+      summary: 'Remove an attendant (their scans stay in the history; their session ends)'
+      x-srs: [REQ-3, EUC-28]
+      security:
+        - bearerAuth: []
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: attendantId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204':
+          description: Removed.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /checkin/session:
+    post:
+      tags: [Check-in]
+      operationId: startCheckInSession
+      summary: 'An attendant opens check-in for their event with their access code (EUC-28 step 1)'
+      description: |
+        No account. The code may be typed in any case, with or without the dash. A wrong code is 401
+        `INVALID_ACCESS_CODE` (rate limited per IP). A cancelled booking is 409 `EVENT_CANCELLED`; after check-in
+        closes, 409 `CHECKIN_CLOSED`. Before the event day the session opens (to try the link) and `event.window.state`
+        is `not_open`.
+      x-srs: [REQ-3, EUC-28]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code: { type: string, maxLength: 40 }
+      responses:
+        '201':
+          description: '{{ token, expiresAt, attendant: {{ name }}, event, attendance, recent }}'
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /checkin/status:
+    get:
+      tags: [Check-in]
+      operationId: checkInStatus
+      summary: "The attendant's event, check-in window, attendance count and their latest scans"
+      x-srs: [REQ-41, EUC-28]
+      security:
+        - checkinSession: []
+      responses:
+        '200':
+          description: '{{ attendant, event, attendance, recent }}'
+          content:
+            application/json:
+              schema: { type: object }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /checkin/scan:
+    post:
+      tags: [Check-in]
+      operationId: scanTicket
+      summary: "Scan a guest's QR ticket: valid, invalid or duplicate (EUC-28 steps 2-6, SYS-03)"
+      description: |
+        Event day (Pakistan time) until 06:00 the next morning only (409 `CHECKIN_NOT_OPEN` / `CHECKIN_CLOSED`, not
+        recorded); QR check-in must be on (409 `QR_DISABLED`). Every attempt is recorded in check_ins. `invalid` with
+        `reason`: not_a_ticket, unknown, other_event, revoked (the host cancelled the guest's invitation).
+        `duplicate` carries the first check-in time and attendant. `valid` records the time, marks the ticket used
+        (the QR row is locked; one valid check-in per ticket in the database) and pushes `checkin:updated` to the
+        host. The response always carries the new attendance count.
+      x-srs: [REQ-41, EUC-28, SYS-03]
+      security:
+        - checkinSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [code]
+              properties:
+                code:
+                  {
+                    type: string,
+                    maxLength: 500,
+                    description: 'the QR content or the typed ticket code (MS-XXXX-XXXX-XXXX)',
+                  }
+      responses:
+        '200':
+          description: The verdict.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScanResult' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '409': { $ref: '#/components/responses/InvalidStatus' }
+        '429': { $ref: '#/components/responses/RateLimited' }
         '500': { $ref: '#/components/responses/InternalError' }
 
   /invitations/{id}/guests:
@@ -4348,6 +4594,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Access token from login or refresh. HS256, 15 minutes, claims `sub` (user id), `role`, `iss`, `aud`.
+    checkinSession:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        An attendant's check-in session from POST /checkin/session (HS256, audience `markiesharkie-checkin`, so it is
+        never accepted as a user access token). Ends at the close of check-in, after 12 hours, or as soon as the host
+        resets or removes the attendant.
     refreshCookie:
       type: apiKey
       in: cookie
@@ -4632,6 +4886,40 @@ components:
         null; a review an admin hid is shown to its author only), `amountPaid` / `balanceDue` (EUC-19: recorded
         payments, void ones excluded). Money is a decimal string.
       additionalProperties: true
+    Attendant:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        code: { type: [string, 'null'], description: 'XXXXX-XXXXX; null if it can no longer be read (then reset it)' }
+        link: { type: [string, 'null'], description: 'the check-in link to share: /checkin#code=...' }
+        scans: { type: integer }
+        lastScanAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+    CheckInAttendance:
+      type: object
+      properties:
+        invited: { type: integer }
+        checkedIn: { type: integer }
+        peopleIn: { type: integer, description: checked-in guests counted by their RSVP party size (1 without a reply) }
+        attending: { type: integer }
+        peopleExpected: { type: integer }
+    ScanResult:
+      type: object
+      properties:
+        result: { type: string, enum: [valid, invalid, duplicate] }
+        reason: { type: string, enum: [not_a_ticket, unknown, other_event, revoked] }
+        message: { type: string }
+        guest:
+          type: object
+          properties:
+            name: { type: string }
+            reply: { type: [string, 'null'], enum: [yes, no, null] }
+            partySize: { type: [integer, 'null'] }
+        firstCheckedInAt: { type: string, format: date-time }
+        firstCheckedInBy: { type: [string, 'null'] }
+        scannedAt: { type: string, format: date-time }
+        attendance: { $ref: '#/components/schemas/CheckInAttendance' }
     QuotationRound:
       type: object
       properties:
@@ -4868,6 +5156,13 @@ components:
         - AMOUNT_EXCEEDS_BALANCE
         - ALREADY_VOID
         - ALREADY_REQUESTED
+        - INVALID_ACCESS_CODE
+        - SESSION_ENDED
+        - CHECKIN_NOT_OPEN
+        - CHECKIN_CLOSED
+        - QR_DISABLED
+        - EVENT_CANCELLED
+        - TOO_MANY_ATTENDANTS
         - NOT_YOUR_TURN
         - QUOTATION_CLOSED
         - QUOTATION_EXPIRED

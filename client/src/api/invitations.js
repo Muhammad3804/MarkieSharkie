@@ -2,8 +2,9 @@ import { ApiError, apiFetch } from './http.js'
 
 // Invitations API (server/openapi.yaml "Invitations", EUC-25, 26, 27; srs-alignment #39). Everything is stored on
 // the server: the invitation of a confirmed booking, its guests with their delivery status, and their replies.
-// Each guest has a personal link /i/<token>; the server keeps only a hash of the token, so a link is shown once
-// (after sending) and "New link" replaces it.
+// Each guest has a personal link /i/<token> that the host can copy at any time (the server keeps it encrypted,
+// srs-alignment #49); "New link" replaces it. QR check-in (EUC-28): the host turns it on, adds attendants and
+// shares their check-in links; the guest list shows who has arrived.
 
 export class InvitationError extends Error {
   // code: NOT_FOUND | NOT_CONFIRMED | EVENT_PASSED | VALIDATION | GUEST_EXISTS | INVITATION_NOT_FOUND | RSVP_CLOSED | ...
@@ -119,4 +120,28 @@ export function getGuestInvitation(token) {
 // { response: 'yes' | 'no', partySize, note } -> { reply }
 export function replyToInvitation(token, { response, partySize, note }) {
   return call(`/i/${enc(token)}/rsvp`, { method: 'PUT', auth: false, body: { response, partySize: response === 'yes' ? partySize : 1, note } })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// QR check-in, the host's side (EUC-28, REQ-40, REQ-41)
+
+export function setQrCheckIn(invitationId, enabled) {
+  return call(`/invitations/${enc(invitationId)}/qr`, { method: 'PUT', body: { enabled } })
+}
+
+// -> { event, attendance, attendants: [{ id, name, code, link, scans, lastScanAt }], recent }
+export function getCheckIn(invitationId) {
+  return call(`/invitations/${enc(invitationId)}/checkin`)
+}
+
+export function addAttendant(invitationId, name) {
+  return call(`/invitations/${enc(invitationId)}/attendants`, { method: 'POST', body: { name: name.trim() } })
+}
+
+export function resetAttendant(invitationId, attendantId) {
+  return call(`/invitations/${enc(invitationId)}/attendants/${enc(attendantId)}/reset`, { method: 'POST', body: {} })
+}
+
+export function removeAttendant(invitationId, attendantId) {
+  return call(`/invitations/${enc(invitationId)}/attendants/${enc(attendantId)}`, { method: 'DELETE' })
 }

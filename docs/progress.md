@@ -565,6 +565,20 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-05: **EUC-28 QR check-in (REQ-40, REQ-41, SYS-03) + copyable invite links.** srs-alignment #49; migration
+  **020** (sealed guest link / attendant code columns, unique access-code hash, `check_ins.booking_id`). Server:
+  `lib/sealed.js` (AES-256-GCM + HMAC with HKDF keys), `modules/checkin/` (`codes.js` tickets / access codes in
+  Crockford base32; host QR switch, attendants add / reset / remove, overview with attendance + recent scans;
+  attendant session JWT with its own audience, status, scan: valid / duplicate / invalid with reasons, QR row
+  locked, every attempt recorded, `checkin:updated` to the host after a valid scan; rate limits `checkinHostWrite`,
+  `checkinSession`, `checkinScan`), invitations: links copyable any time, QR tickets on the guest page, arrival times
+  and a "checked in" filter on the guest list. Client: `/checkin` attendant page (`features/checkin/QrScanner.jsx`:
+  BarcodeDetector or jsQR, **new dependency `jsqr` 1.4**), `features/invitations/CheckInPanel.jsx` (switch, live
+  counts, attendants with copy link / code / WhatsApp), `GuestTicket.jsx` (QR + code, save as image), copy link on
+  every guest row, `checkin:updated` socket event (and the notification store now ignores other user events).
+  Tests: `checkin.test.js` (9, incl. concurrent scans). Browser check 15/15 three runs in a row (host 1512, guest and
+  attendant 375 with a fake camera playing the guest's real QR).
+
 - 2026-12-05: **EUC-18 Negotiate Quotation (REQ-24).** srs-alignment #48; migration **019** (`quotation_requests`,
   `quotations.request_id`, one-live-round / unique-round / one-open-per-slot guards). Server: `modules/quotations/`
   (request, offer = quote or counter, accept, reject, withdraw, book at the agreed price via the shared
@@ -1006,6 +1020,9 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   sessions. Slots exist ~60 days ahead (generated at approval / edits); nothing extends the window daily yet.
 - Quotations (UC-18) and payments (UC-17) notify in-app only since 2026-12-05 (no emails). Disputes and listing
   reports still notify by email only.
+- QR check-in (#49): scans only count on the event day (Pakistan time), so a demo needs a booking for today; the
+  guest's page has no offline cache yet (PWA task), so guests should "Save ticket" as an image; signed-out pages log
+  a 401 from the session check on load (pre-existing, harmless).
 - Quotations (#48): nothing holds the slot while negotiating; a booking from an agreed quotation still needs the
   owner's confirm; no venue filter on the owner's quotation inbox yet.
 - Payments (#47): the cancellation refund is still a % of the snapshot `advance_due`, not of the advance actually

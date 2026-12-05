@@ -17,18 +17,21 @@ import { ToastProvider } from '../features/admin/toast.jsx'
 import { useToast } from '../features/admin/toastContext.js'
 import { formatLongDate, formatTimeRange } from '../features/invitations/format.js'
 import { normalizePkMobile, formatPkMobile } from '../lib/phone.js'
+import CheckInPanel from '../features/invitations/CheckInPanel.jsx'
 
 // /bookings/:id/guests: the host's event page (EUC-25 steps 4-6, EUC-27 host view, REQ-37, REQ-38). Add guests
-// (email and / or mobile), send everyone their personal link (email, or copy it to share), and follow replies
-// against the hall's capacity. All of it is on the server; links are shown once (only a hash is stored), so
-// "New link" makes a fresh one and the old one stops working.
+// (email and / or mobile), send everyone their personal link (email, or copy it to share at any time), and follow
+// replies against the hall's capacity. "New link" makes a fresh one and the old one stops working. QR check-in
+// (EUC-28): the switch, attendants with their check-in links, and who has arrived (live).
 const FILTERS = [
   { value: 'all', label: 'All' },
   { value: 'attending', label: 'Attending' },
   { value: 'declined', label: 'Can’t make it' },
   { value: 'awaiting', label: 'No reply yet' },
   { value: 'not_delivered', label: 'Not delivered' },
+  { value: 'checked_in', label: 'Checked in', qr: true },
 ]
+const timeOf = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Karachi' })
 const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 
 export default function InvitationGuests() {
@@ -52,6 +55,7 @@ function GuestsPage() {
   const [sendResult, setSendResult] = useState(null)
   const [dialog, setDialog] = useState(null) // { kind, guest }
   const [busy, setBusy] = useState(false)
+  const [qrOn, setQrOn] = useState(null) // EUC-28: follows the invitation until the host flips the switch
   const reload = useCallback(() => setVersion((v) => v + 1), [])
 
   useEffect(() => {
@@ -129,6 +133,7 @@ function GuestsPage() {
     )
 
   const inv = context.invitation
+  const qrEnabled = qrOn ?? Boolean(inv.qrEnabled)
   const totals = list.totals
   const status = list.key === key ? list.status : 'loading'
 
@@ -184,7 +189,7 @@ function GuestsPage() {
           </Button>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {FILTERS.map((f) => (
+          {FILTERS.filter((f) => !f.qr || qrEnabled).map((f) => (
             <button
               key={f.value}
               type="button"
@@ -224,11 +229,13 @@ function GuestsPage() {
         {status === 'ready' && list.guests.length > 0 && (
           <ul className="mt-4 divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
             {list.guests.map((g) => (
-              <GuestRow key={g.guestId} guest={g} link={links[g.guestId]} onAction={(kind) => setDialog({ kind, guest: g })} onCopied={() => toast(`Link for ${g.name} copied.`)} />
+              <GuestRow key={g.guestId} guest={g} link={g.link ?? links[g.guestId]} qr={qrEnabled} onAction={(kind) => setDialog({ kind, guest: g })} onCopied={() => toast(`Link for ${g.name} copied.`)} />
             ))}
           </ul>
         )}
       </section>
+
+      <CheckInPanel invitationId={invitationId} qrEnabled={qrEnabled} onToggled={setQrOn} onArrival={reload} />
 
       {sendResult && <SendResult results={sendResult} onClose={() => setSendResult(null)} onCopied={(name) => toast(`Link for ${name} copied.`)} />}
 
@@ -261,7 +268,7 @@ function GuestsPage() {
 const DIALOGS = {
   link: {
     title: (g) => `New link for ${g.name}?`,
-    body: () => 'We make a new personal link and copy it for you. Their old link stops working, so share the new one.',
+    body: () => 'We make a new personal link and copy it for you. Their old link (and their QR ticket’s page) stops working, so share the new one.',
     confirm: 'Make & copy link',
     tone: 'primary',
   },
@@ -440,8 +447,8 @@ function deliveryText(g, hasLink) {
   return { text: 'Not sent yet', tone: 'text-pending' }
 }
 
-function GuestRow({ guest: g, link, onAction, onCopied }) {
-  const delivery = deliveryText(g, Boolean(link))
+function GuestRow({ guest: g, link, qr, onAction, onCopied }) {
+  const delivery = deliveryText(g, false) // every guest has a link now; "sent" is about emailing or sharing it
   const reply = g.reply ? (g.reply.response === 'yes' ? `Attending · ${g.reply.partySize} ${g.reply.partySize === 1 ? 'person' : 'people'}` : 'Can’t make it') : 'No reply yet'
   return (
     <li className="flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -456,9 +463,12 @@ function GuestRow({ guest: g, link, onAction, onCopied }) {
           <span className={g.reply?.response === 'yes' ? 'font-medium text-success' : 'text-ink'}>{reply}</span>
         </p>
         {g.reply?.note && <p className="mt-0.5 break-words text-[13px] italic text-muted-warm">“{g.reply.note}”</p>}
+        {qr && g.checkedInAt && (
+          <p className="mt-1 inline-flex rounded-full bg-success-bg px-2.5 py-0.5 text-[12px] font-semibold text-success">Checked in at {timeOf.format(new Date(g.checkedInAt))}</p>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
-        {link && g.delivery !== 'revoked' ? (
+        {link && g.delivery !== 'revoked' && (
           <Button
             variant="outline"
             onClick={async () => {
@@ -468,6 +478,11 @@ function GuestRow({ guest: g, link, onAction, onCopied }) {
           >
             Copy link<span className="sr-only"> for {g.name}</span>
           </Button>
+        )}
+        {link && g.delivery !== 'revoked' ? (
+          <button type="button" onClick={() => onAction('link')} className="min-h-11 cursor-pointer rounded-[20px] px-3 text-[14px] font-medium text-ink underline underline-offset-4 hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary">
+            New link<span className="sr-only"> for {g.name}</span>
+          </button>
         ) : (
           <Button variant="outline" onClick={() => onAction('link')} className="min-h-11 px-3">
             New link<span className="sr-only"> for {g.name}</span>

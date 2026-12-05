@@ -826,6 +826,7 @@ CREATE TABLE guests (
   revoked_at       timestamptz,
   sent_at          timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
+  invite_link_enc  text CHECK (char_length(invite_link_enc) <= 300),      -- [Design] #49 (migration 020): the token, sealed (AES-256-GCM)
   UNIQUE (invitation_id, phone),
   CONSTRAINT guests_contact CHECK (phone IS NOT NULL OR email IS NOT NULL),
   CONSTRAINT guests_phone_format CHECK (phone IS NULL OR phone ~ '^\+923[0-9]{9}$'),
@@ -848,7 +849,7 @@ CREATE TABLE rsvps (
 CREATE TABLE qr_codes (
   qr_id     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   guest_id  uuid        NOT NULL UNIQUE REFERENCES guests(guest_id) ON DELETE CASCADE,
-  code      text        NOT NULL UNIQUE,                                     -- signed, unguessable
+  code      text        NOT NULL UNIQUE,                                     -- signed, unguessable: [Design] #49 sha256 of the HMAC-derived ticket
   issued_at timestamptz NOT NULL DEFAULT now(),
   is_used   boolean     NOT NULL DEFAULT false
 );
@@ -861,17 +862,22 @@ CREATE TABLE attendants (
   name             text        NOT NULL,
   access_code_hash text        NOT NULL,                                     -- [SRS] REQ-3 attendant access
   is_active        boolean     NOT NULL DEFAULT true,                        -- [SRS] REQ-3
-  created_at       timestamptz NOT NULL DEFAULT now()                        -- [SRS]
+  created_at       timestamptz NOT NULL DEFAULT now(),                       -- [SRS]
+  access_code_enc  text CHECK (char_length(access_code_enc) <= 300),        -- [Design] #49 (migration 020): the code, sealed
+  CONSTRAINT attendants_name_len CHECK (char_length(name) BETWEEN 1 AND 60)
 );
 CREATE INDEX attendants_booking_idx ON attendants(booking_id);
+CREATE UNIQUE INDEX attendants_access_code_hash ON attendants (access_code_hash); -- [Design] #49 the code alone identifies the attendant
 
 CREATE TABLE check_ins (
   check_in_id  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   qr_id        uuid        REFERENCES qr_codes(qr_id),                       -- null when the scanned code matched nothing (invalid)
   attendant_id uuid        NOT NULL REFERENCES attendants(attendant_id),
   scanned_at   timestamptz NOT NULL DEFAULT now(),
-  result       scan_result NOT NULL
+  result       scan_result NOT NULL,
+  booking_id   uuid        REFERENCES bookings(booking_id) ON DELETE CASCADE -- [Design] #49 (migration 020): the event, also for invalid scans
 );
+CREATE INDEX check_ins_booking_idx ON check_ins (booking_id, scanned_at DESC);
 -- Only one VALID check-in per QR code, enforced by the database (REQ-41 duplicate rule).
 CREATE UNIQUE INDEX check_ins_one_valid_per_qr ON check_ins(qr_id) WHERE result = 'valid';
 

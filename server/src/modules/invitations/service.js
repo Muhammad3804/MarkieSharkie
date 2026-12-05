@@ -6,12 +6,16 @@ import { sendInvitationEmail } from '../../integrations/mailer.js'
 import { AppError, notFoundError } from '../../lib/AppError.js'
 import { logger } from '../../lib/logger.js'
 import { validationError } from '../../lib/validation.js'
+import { seal, unseal } from '../../lib/sealed.js'
+import { ticketFor, ticketHash } from '../checkin/codes.js'
 import * as repo from './repository.js'
 
 // Invitations and guest replies (EUC-25, 26, 27; REQ-36 to 39; srs-alignment #39).
 // - Only the customer who owns a CONFIRMED booking makes its invitation (REQ-36); one per booking.
-// - Each guest gets a personal link /i/<token>. The token is 24 random bytes; only its sha256 is stored, so a link
-//   can't be read back: it is shown once when sent (and emailed), and "new link" replaces it.
+// - Each guest gets a personal link /i/<token>. The token is 24 random bytes; its sha256 is the lookup key and the
+//   token itself is kept sealed (AES-GCM, srs-alignment #49), so the host can copy the link at any time. "New link"
+//   replaces it (the old one stops working).
+// - QR check-in (REQ-40, #49): when the host turns it on, every guest gets a QR ticket shown on their link.
 // - Links work until the day after the event (Asia/Karachi) unless revoked; replies (yes / no, REQ-38) can be
 //   changed until the event day. A bad, expired or revoked link is the same generic 404 (nothing to probe).
 // - Emails go out after the database commit; a failed one leaves the guest "failed" with the reason, to retry.
@@ -25,6 +29,11 @@ const iso = (value) => (value instanceof Date ? value.toISOString() : (value ?? 
 const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex')
 const newToken = () => crypto.randomBytes(24).toString('base64url')
 const linkFor = (token) => `${env.clientOrigin}/i/${token}`
+const LINK_PURPOSE = 'guest-link'
+const freshToken = () => {
+  const token = newToken()
+  return { token, tokenHash: hashToken(token), sealed: seal(LINK_PURPOSE, token) }
+}
 const todayKarachi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date())
 // End of the event day in Pakistan time: links stop working after that.
 const linkExpiry = (eventDate) => {
@@ -72,6 +81,7 @@ function toInvitation(row, f) {
     notes: row.notes ?? '',
     rsvpBy: row.rsvp_by ? iso(row.rsvp_by).slice(0, 10) : null,
     contactPhone: row.contact_phone,
+    qrEnabled: row.qr_enabled, // REQ-40
     createdAt: iso(row.created_at),
     updatedAt: iso(row.updated_at),
     ...eventFacts(f),
@@ -145,6 +155,13 @@ export async function saveForBooking(user, bookingId, body) {
 
 // ---------------------------------------------------------------- host: guests (EUC-25 steps 4-6, EUC-27 host view)
 
+// The guest's link, while it still works (not revoked, not expired, and readable with the current key).
+function liveLink(g) {
+  if (g.revoked_at || !g.link_live) return null
+  const token = unseal(LINK_PURPOSE, g.invite_link_enc)
+  return token ? linkFor(token) : null
+}
+
 function toGuest(g) {
   return {
     guestId: g.guest_id,
@@ -155,6 +172,8 @@ function toGuest(g) {
     deliveryError: g.delivery_error,
     sentAt: iso(g.sent_at),
     revokedAt: iso(g.revoked_at),
+    link: liveLink(g),
+    checkedInAt: iso(g.checked_in_at), // EUC-28: when they arrived (QR check-in)
     reply: g.response
       ? { response: g.response, partySize: g.party_size, note: g.note ?? '', at: iso(g.replied_at) }
       : null,
@@ -187,8 +206,12 @@ export async function addGuests(user, invitationId, { guests }) {
       const ids = await repo.insertGuests(
         client,
         invitationId,
-        guests.map((g) => ({ ...g, tokenHash: hashToken(newToken()), expiresAt })),
+        guests.map((g) => {
+          const { tokenHash, sealed } = freshToken()
+          return { ...g, tokenHash, sealed, expiresAt }
+        }),
       )
+      if (inv.qr_enabled) await ensureQrCodes(client, invitationId)
       return { guestIds: ids }
     } catch (err) {
       if (err?.code === '23505') {
@@ -228,8 +251,8 @@ async function issueAndSend(user, invitationId, { guestIds = null, email = true 
     const expiresAt = linkExpiry(facts.event_date)
     const out = []
     for (const g of guests) {
-      const token = newToken()
-      await repo.rotateToken(client, { guestId: g.guest_id, tokenHash: hashToken(token), expiresAt })
+      const { token, tokenHash, sealed } = freshToken()
+      await repo.rotateToken(client, { guestId: g.guest_id, tokenHash, expiresAt, sealed })
       out.push({ guest: g, link: linkFor(token) })
     }
     return { inv, facts, out }
@@ -306,8 +329,11 @@ export async function getByToken(token) {
   const facts = await repo.findBookingFacts(pool, guest.booking_id)
   const card = toInvitation(inv, facts)
   for (const key of ['invitationId', 'bookingId', 'createdAt', 'updatedAt']) delete card[key] // guests don't need ids
+  // REQ-40: the guest's own QR ticket when the host uses QR check-in.
+  const ticket = guest.qr_enabled && guest.qr_id ? { code: ticketFor(guest.qr_id), checkedIn: guest.checked_in } : null
   return {
     invitation: card,
+    ticket,
     guest: {
       name: guest.name,
       reply: guest.response
@@ -334,5 +360,30 @@ export async function rsvpByToken(token, { response, partySize, note }) {
     return {
       reply: { response: row.response, partySize: row.party_size, note: row.note ?? '', at: iso(row.updated_at) },
     }
+  })
+}
+
+// ---------------------------------------------------------------- QR check-in on / off (REQ-40, EUC-28 precondition)
+
+// Every guest of the invitation has exactly one QR row (qr_codes.code = sha256 of the ticket derived from qr_id).
+export async function ensureQrCodes(client, invitationId) {
+  const missing = await repo.guestsWithoutQr(client, invitationId)
+  await repo.insertQrCodes(
+    client,
+    missing.map((guestId) => {
+      const qrId = crypto.randomUUID()
+      return { qrId, guestId, code: ticketHash(ticketFor(qrId)) }
+    }),
+  )
+}
+
+// Turning it off keeps the tickets (and any check-ins); scans are refused while it's off.
+export async function setQrCheckIn(user, invitationId, { enabled }) {
+  return withTransaction(async (client) => {
+    const inv = await ownedInvitation(client, user, invitationId, { lock: true })
+    if (enabled) await ownedBooking(client, user, inv.booking_id, { forWrite: true })
+    const qrEnabled = await repo.setQrEnabled(client, invitationId, enabled)
+    if (qrEnabled) await ensureQrCodes(client, invitationId)
+    return { qrEnabled }
   })
 }

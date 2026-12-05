@@ -51,7 +51,7 @@ Protect the core differentiators first: booking engine (hold + no double booking
 ## Phase 8: Invitations and event day (REQ-36 to 41, EUC-25 to 28)
 - [ ] Invitation + card + per-guest links + email + guest page + RSVP (done 2026-11-23, #39; offline-capable guest page still to do)
 - [ ] WhatsApp adapter + webhook (delivery status + button replies)
-- [ ] QR codes, attendants, scanner page, attendance count
+- [x] QR codes, attendants, scanner page, attendance count (2026-12-05, EUC-28, #49; guest links copyable any time)
 
 ## Phase 9: Decor (REQ-29 to 33, EUC-21 to 23)
 - [ ] Decorator profile/packages, decor requests + quotes + decor booking

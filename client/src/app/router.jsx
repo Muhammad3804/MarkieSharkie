@@ -3,7 +3,7 @@ import AuthProvider from '../features/auth/AuthProvider.jsx'
 import RequireAuth from '../features/auth/RequireAuth.jsx'
 import RequireRole from '../features/auth/RequireRole.jsx'
 import PublicLayout from './layouts/PublicLayout.jsx'
-import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, QuotationsRoute, QuotationDetailRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
+import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, CheckInRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, QuotationsRoute, QuotationDetailRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
 import Landing from '../pages/Landing.jsx'
 import SearchRedirect from './SearchRedirect.jsx'
 import HostResumeRedirect from './HostResumeRedirect.jsx'
@@ -173,6 +173,8 @@ export const router = createBrowserRouter([
       },
       // Guest invitation: public, no account, no site chrome (REQ-38).
       { path: '/i/:token', element: <GuestInvitationRoute /> },
+      // Attendant check-in (EUC-28): public, opened with the access code from the host's link; no site chrome.
+      { path: '/checkin', element: <CheckInRoute /> },
       // The listing wizard has its own full-screen shell (no site header, footer or chat).
       // Logged-in only. TODO(auth): venue_owner role once accounts have roles, see pages/HostWizard.jsx.
       {

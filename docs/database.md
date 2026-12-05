@@ -161,6 +161,11 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **020 qr-check-in** (#49): `guests.invite_link_enc` and `attendants.access_code_enc` (the link token / access code
+  sealed with AES-256-GCM, key from HKDF of the server secret, so the host can copy them again; the lookup columns keep
+  only a sha256), unique `attendants.access_code_hash`, attendant name 1–60, `check_ins.booking_id` (+ index) so
+  invalid scans are recorded against the event. `qr_codes.code` = sha256 of the ticket, which is an HMAC of `qr_id`
+  (never stored). Down section drops them.
 - **019 quotation-requests** (#48): new `quotation_requests` (customer, venue, slot, event type, guests, optional
   menu, message ≤1000, status open / accepted / rejected / expired / withdrawn / booked, closed_by customer /
   venue_owner / system, close_reason ≤500, booking_id, created / updated (+ trigger) / closed_at; checks: closed_at

@@ -8,6 +8,7 @@ import { Counter, ErrorText, TextArea } from '../features/host/fields.jsx'
 import { formatContact, formatLongDate } from '../features/invitations/format.js'
 import { MAX_PARTY_SIZE } from '../features/invitations/options.js'
 import { downloadIcsFile, eventIcs } from '../features/booking/ics.js'
+import GuestTicket from '../features/invitations/GuestTicket.jsx'
 
 // /i/:token: the guest's own invitation (REQ-38, REQ-39, EUC-26/27). Public, no account, no site chrome. The token
 // in the link is personal: the server shows the event and only this guest's name and reply (never other guests).
@@ -62,11 +63,11 @@ export default function GuestInvitation() {
       </main>
     )
   }
-  const { invitation, guest, rsvpOpen } = current.data
-  return <Invitation card={invitation} guest={guest} open={rsvpOpen} token={token} />
+  const { invitation, guest, rsvpOpen, ticket } = current.data
+  return <Invitation card={invitation} guest={guest} open={rsvpOpen} token={token} ticket={ticket} />
 }
 
-function Invitation({ card, guest, open, token }) {
+function Invitation({ card, guest, open, token, ticket }) {
   const theme = THEMES[card.template] ?? THEMES.classic
 
   function addToCalendar() {
@@ -134,6 +135,9 @@ function Invitation({ card, guest, open, token }) {
                 )}
               </section>
             )}
+
+            {/* REQ-40: this guest's own QR ticket when the host uses QR check-in. */}
+            {ticket && <GuestTicket ticket={ticket} card={card} guestName={guest.name} />}
 
             <Rsvp card={card} guest={guest} open={open} token={token} />
           </motion.div>

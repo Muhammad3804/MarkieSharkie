@@ -30,9 +30,9 @@
 | Payments | **Built** (EUC-19, #47): `POST /owner/bookings/:id/payments`, `POST /owner/bookings/:id/payments/:paymentId/void` (owner), `GET /bookings/:id/payments` (both). Records only; 422 `AMOUNT_EXCEEDS_BALANCE` | venue_owner records (own venues; others 404); customer + owner read (others 404) |
 | Chatbot | `POST /chat/sessions`, `POST /chat/sessions/:id/messages`, `GET /chat/sessions` | customer |
 | Decor | `GET /decorators`, `GET /decorators/:id`, `PATCH /decorator/profile`, `/decorator/packages`, `POST /decor-quotations`, `POST /decor-quotations/:id/quote|accept|reject|revise`, `POST /bookings/:id/decor-previews`, `PATCH /decor-previews/:id/shortlist`, `POST /decor-previews/share` | customer, decorator |
-| Invitations | **Built (2026-11-23, #39):** `GET/PUT /bookings/:id/invitation`, `GET /invitations`, `GET/POST /invitations/:id/guests`, `DELETE /invitations/:id/guests/:guestId`, `POST /invitations/:id/send`, `POST /invitations/:id/guests/:guestId/resend|link|revoke`. Planned: `GET /invitations/:id/attendance`, `POST /bookings/:id/attendants` (EUC-28) | customer (the booking's own; others 404) |
+| Invitations | **Built (2026-11-23, #39):** `GET/PUT /bookings/:id/invitation`, `GET /invitations`, `GET/POST /invitations/:id/guests`, `DELETE /invitations/:id/guests/:guestId`, `POST /invitations/:id/send`, `POST /invitations/:id/guests/:guestId/resend|link|revoke`. Guest links copyable any time (sealed token, #49). QR check-in: see the Check-in row | customer (the booking's own; others 404) |
 | Guest | **Built:** `GET /i/:token`, `PUT /i/:token/rsvp` (300 / 60 per 15 min per IP) | guest (token) |
-| Check-in | `POST /checkin/session` (event code), `POST /checkin/scan` | attendant (code) |
+| Check-in | **Built** (EUC-28, #49): host `PUT /invitations/:id/qr`, `GET /invitations/:id/checkin`, `POST /invitations/:id/attendants`, `POST /invitations/:id/attendants/:attendantId/reset`, `DELETE /invitations/:id/attendants/:attendantId`; attendant `POST /checkin/session` (access code), `GET /checkin/status`, `POST /checkin/scan` | host: the booking's customer (others 404); attendant: check-in session for their event only |
 | Webhooks | `POST /webhooks/whatsapp` (delivery status + RSVP button replies) | Meta, signature verified |
 | Reviews | **Built (2026-11-22, #36):** `POST /venues/:id/reviews/:reviewId/report` (customer, venue_owner, decorator; once per user per review). Planned: `POST /bookings/:id/review` (customer, after a completed booking) | logged in, not admin |
 | Notifications | **Built (EUC-31, #46):** `GET /notifications?status&page&pageSize`, `GET /notifications/unread-count`, `POST /notifications/:id/read`, `POST /notifications/read-all`; Socket.io `notification:new` / `notifications:count` to room `user:<id>` only | any signed-in user (own rows only; others 404) |
@@ -155,7 +155,7 @@ Two checks on every protected route:
 | View invitation + RSVP | | | | | own token | |
 | Scan QR | | | | | | assigned event |
 
-Guests: `invite_token` (32+ random bytes, base64url). Attendants: access code → short-lived JWT `{ attendantId, bookingId, scope:'checkin' }` valid on event day only.
+Guests: `invite_token` (32+ random bytes, base64url). Attendants: access code (XXXXX-XXXXX, 50 bits, sha256 lookup, per-IP limit 20 / 15 min) → JWT `{ sub: attendantId, bid, cv }` with audience `markiesharkie-checkin` (never accepted as a user token), until check-in closes (06:00 the day after the event) or 12 h; `cv` ties it to the current code, so reset / remove ends it. Scans count only on the event day (Pakistan time).
 
 ## Input validation
 

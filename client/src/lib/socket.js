@@ -71,6 +71,7 @@ export function subscribeUserEvents(listener) {
   if (!s.hasListeners('notification:new')) {
     s.on('notification:new', (event) => userListeners.forEach((l) => l('notification:new', event)))
     s.on('notifications:count', (event) => userListeners.forEach((l) => l('notifications:count', event)))
+    s.on('checkin:updated', (event) => userListeners.forEach((l) => l('checkin:updated', event))) // EUC-28
   }
   userListeners.add(listener)
   return () => userListeners.delete(listener)

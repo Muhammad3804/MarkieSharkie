@@ -93,7 +93,7 @@ export const sendBodySchema = z
 
 export const guestsQuerySchema = z
   .object({
-    status: z.enum(['all', 'attending', 'declined', 'awaiting', 'not_delivered']).default('all'),
+    status: z.enum(['all', 'attending', 'declined', 'awaiting', 'not_delivered', 'checked_in']).default('all'),
     q: z.string().trim().max(100).optional(),
   })
   .strict()

@@ -27,6 +27,11 @@ export const AUTH_RATE_LIMITS = Object.freeze({
   // Holds, bookings, cancels and owner decisions (EUC-14 to 16), per IP.
   bookingWrite: { windowMs: 15 * MINUTE, limit: 300 },
   paymentWrite: { windowMs: 15 * MINUTE, limit: 300 }, // EUC-19: the owner records / voids payments
+  // EUC-28 QR check-in: the host's settings, attendants opening a session (per IP: access codes can't be guessed
+  // by trying), and scans at the door (a busy entrance).
+  checkinHostWrite: { windowMs: 15 * MINUTE, limit: 300 },
+  checkinSession: { windowMs: 15 * MINUTE, limit: 20 },
+  checkinScan: { windowMs: 15 * MINUTE, limit: 1500 },
   quotationWrite: { windowMs: 15 * MINUTE, limit: 300 }, // EUC-18: requests, offers, answers, booking
   // Guest invitation links (no account, REQ-38): reading, and replying.
   inviteGuest: { windowMs: 15 * MINUTE, limit: 300 },

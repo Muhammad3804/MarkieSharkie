@@ -87,12 +87,12 @@ export async function updateInvitation(db, invitationId, inv) {
 
 // ---------------------------------------------------------------- guests
 
-// Guests start with a random, never-shown token hash; the real link is made when the invitation is sent.
+// Each guest gets their personal link at once (token hash for lookup + the token sealed, so the host can copy it).
 export async function insertGuests(db, invitationId, guests) {
   const { rows } = await db.query(
-    `INSERT INTO guests (invitation_id, name, email, phone, invite_token, token_expires_at)
-     SELECT $1, name, email, phone, token, $6::timestamptz
-       FROM unnest($2::text[], $3::citext[], $4::text[], $5::text[]) AS t(name, email, phone, token)
+    `INSERT INTO guests (invitation_id, name, email, phone, invite_token, token_expires_at, invite_link_enc)
+     SELECT $1, name, email, phone, token, $6::timestamptz, sealed
+       FROM unnest($2::text[], $3::citext[], $4::text[], $5::text[], $7::text[]) AS t(name, email, phone, token, sealed)
      RETURNING guest_id`,
     [
       invitationId,
@@ -101,6 +101,7 @@ export async function insertGuests(db, invitationId, guests) {
       guests.map((g) => g.phone),
       guests.map((g) => g.tokenHash),
       guests[0]?.expiresAt ?? null,
+      guests.map((g) => g.sealed),
     ],
   )
   return rows.map((r) => r.guest_id)
@@ -119,12 +120,12 @@ export async function deleteGuest(db, guestId) {
 }
 
 // A new link for a guest: the old one stops working at once; revoking is undone.
-export async function rotateToken(db, { guestId, tokenHash, expiresAt }) {
-  await db.query(`UPDATE guests SET invite_token = $2, token_expires_at = $3, revoked_at = NULL WHERE guest_id = $1`, [
-    guestId,
-    tokenHash,
-    expiresAt,
-  ])
+export async function rotateToken(db, { guestId, tokenHash, expiresAt, sealed }) {
+  await db.query(
+    `UPDATE guests SET invite_token = $2, token_expires_at = $3, invite_link_enc = $4, revoked_at = NULL
+      WHERE guest_id = $1`,
+    [guestId, tokenHash, expiresAt, sealed],
+  )
 }
 
 export async function revokeGuest(db, guestId) {
@@ -166,7 +167,10 @@ export async function guestsForSend(db, { invitationId, guestIds }) {
 export async function listGuests(db, { invitationId, status, q }) {
   const { rows } = await db.query(
     `SELECT g.guest_id, g.name, g.email, g.phone, g.delivery_status, g.delivery_error, g.sent_at, g.revoked_at,
-            g.created_at, r.response, r.party_size, r.note, r.updated_at AS replied_at
+            g.created_at, g.invite_link_enc, (g.token_expires_at > now()) AS link_live,
+            r.response, r.party_size, r.note, r.updated_at AS replied_at,
+            (SELECT c.scanned_at FROM qr_codes q JOIN check_ins c ON c.qr_id = q.qr_id AND c.result = 'valid'
+              WHERE q.guest_id = g.guest_id) AS checked_in_at
        FROM guests g LEFT JOIN rsvps r ON r.guest_id = g.guest_id
       WHERE g.invitation_id = $1
         AND CASE $2::text
@@ -174,6 +178,7 @@ export async function listGuests(db, { invitationId, status, q }) {
               WHEN 'declined' THEN r.response = 'no'
               WHEN 'awaiting' THEN r.response IS NULL
               WHEN 'not_delivered' THEN g.delivery_status = 'failed'
+              WHEN 'checked_in' THEN EXISTS (SELECT 1 FROM qr_codes q WHERE q.guest_id = g.guest_id AND q.is_used)
               ELSE true
             END
         AND ($3::text IS NULL OR g.name ILIKE '%' || $3 || '%' OR g.email::text ILIKE '%' || $3 || '%'
@@ -191,8 +196,9 @@ export async function guestTotals(db, invitationId) {
             count(*) FILTER (WHERE r.response = 'no')::int AS declined,
             count(*) FILTER (WHERE r.response IS NULL)::int AS awaiting,
             count(*) FILTER (WHERE g.delivery_status = 'failed')::int AS not_delivered,
-            coalesce(sum(r.party_size) FILTER (WHERE r.response = 'yes'), 0)::int AS people
-       FROM guests g LEFT JOIN rsvps r ON r.guest_id = g.guest_id
+            coalesce(sum(r.party_size) FILTER (WHERE r.response = 'yes'), 0)::int AS people,
+            count(q.qr_id) FILTER (WHERE q.is_used)::int AS checked_in
+       FROM guests g LEFT JOIN rsvps r ON r.guest_id = g.guest_id LEFT JOIN qr_codes q ON q.guest_id = g.guest_id
       WHERE g.invitation_id = $1`,
     [invitationId],
   )
@@ -224,12 +230,13 @@ export async function findGuestByToken(db, tokenHash, { lock = false } = {}) {
   const { rows } = await db.query(lock ? GUEST_BY_TOKEN_LOCK : GUEST_BY_TOKEN, [tokenHash])
   return rows[0] ?? null
 }
-const GUEST_BY_TOKEN_SQL = `SELECT g.guest_id, g.name, g.invitation_id, i.booking_id, r.response, r.party_size, r.note,
-         r.updated_at AS replied_at
+const GUEST_BY_TOKEN_SQL = `SELECT g.guest_id, g.name, g.invitation_id, i.booking_id, i.qr_enabled, r.response,
+         r.party_size, r.note, r.updated_at AS replied_at, q.qr_id, q.is_used AS checked_in
     FROM guests g
     JOIN invitations i ON i.invitation_id = g.invitation_id
     JOIN bookings b ON b.booking_id = i.booking_id
     LEFT JOIN rsvps r ON r.guest_id = g.guest_id
+    LEFT JOIN qr_codes q ON q.guest_id = g.guest_id
    WHERE g.invite_token = $1 AND g.revoked_at IS NULL AND g.token_expires_at > now()
      AND b.status IN ('confirmed', 'completed')`
 const GUEST_BY_TOKEN = GUEST_BY_TOKEN_SQL
@@ -244,4 +251,36 @@ export async function upsertRsvp(db, { guestId, response, partySize, note }) {
     [guestId, response, partySize, note],
   )
   return rows[0]
+}
+
+// ---------------------------------------------------------------- QR check-in (REQ-40, srs-alignment #49)
+
+export async function setQrEnabled(db, invitationId, enabled) {
+  const { rows } = await db.query(
+    `WITH i AS (UPDATE invitations SET qr_enabled = $2 WHERE invitation_id = $1 RETURNING booking_id, qr_enabled)
+     UPDATE bookings b SET qr_check_in_enabled = i.qr_enabled FROM i WHERE b.booking_id = i.booking_id
+     RETURNING b.qr_check_in_enabled`,
+    [invitationId, enabled],
+  )
+  return rows[0]?.qr_check_in_enabled ?? enabled
+}
+
+export async function guestsWithoutQr(db, invitationId) {
+  const { rows } = await db.query(
+    `SELECT g.guest_id FROM guests g LEFT JOIN qr_codes q ON q.guest_id = g.guest_id
+      WHERE g.invitation_id = $1 AND q.qr_id IS NULL`,
+    [invitationId],
+  )
+  return rows.map((r) => r.guest_id)
+}
+
+// One QR row per guest (UNIQUE guest_id): ids made by the caller, so the ticket hash can be computed first.
+export async function insertQrCodes(db, codes) {
+  if (!codes.length) return
+  await db.query(
+    `INSERT INTO qr_codes (qr_id, guest_id, code)
+     SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::text[])
+     ON CONFLICT (guest_id) DO NOTHING`,
+    [codes.map((c) => c.qrId), codes.map((c) => c.guestId), codes.map((c) => c.code)],
+  )
 }

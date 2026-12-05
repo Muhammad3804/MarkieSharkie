@@ -37,7 +37,7 @@ export class ApiError extends Error {
   }
 }
 
-function toApiError(status, body) {
+export function toApiError(status, body) {
   const error = body?.error ?? {}
   const fieldErrors = {}
   if (Array.isArray(error.details)) {

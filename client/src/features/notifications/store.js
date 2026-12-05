@@ -38,7 +38,7 @@ export function useNotificationFeed(enabled) {
       if (name === 'notification:new') {
         state = { unreadCount: event.unreadCount, version: state.version + 1, latest: event.notification }
         emit()
-      } else setUnreadCount(event.unreadCount)
+      } else if (name === 'notifications:count') setUnreadCount(event.unreadCount)
     })
     // Missed pushes while disconnected (EUC-31 3.1): re-read when the connection or the tab comes back.
     let wasDown = false

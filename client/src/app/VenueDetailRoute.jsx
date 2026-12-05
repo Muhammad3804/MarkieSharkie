@@ -20,6 +20,7 @@ const OwnerBookings = lazy(() => import('../pages/owner/OwnerBookings.jsx'))
 const OwnerCalendar = lazy(() => import('../pages/owner/OwnerCalendar.jsx'))
 const Notifications = lazy(() => import('../pages/Notifications.jsx'))
 const Quotations = lazy(() => import('../pages/Quotations.jsx'))
+const CheckIn = lazy(() => import('../pages/CheckIn.jsx'))
 const QuotationDetail = lazy(() => import('../pages/QuotationDetail.jsx'))
 const InvitationBuilder = lazy(() => import('../pages/InvitationBuilder.jsx'))
 const GuestInvitation = lazy(() => import('../pages/GuestInvitation.jsx'))
@@ -190,6 +191,15 @@ export function InvitationBuilderRoute() {
   return (
     <Suspense fallback={<div aria-busy="true" aria-label="Loading your invitation" className="min-h-dvh" />}>
       <InvitationBuilder />
+    </Suspense>
+  )
+}
+
+// EUC-28: the attendant's check-in page (no account, own full-screen shell).
+export function CheckInRoute() {
+  return (
+    <Suspense fallback={<div aria-busy="true" aria-label="Opening check-in" className="min-h-dvh bg-surface" />}>
+      <CheckIn />
     </Suspense>
   )
 }

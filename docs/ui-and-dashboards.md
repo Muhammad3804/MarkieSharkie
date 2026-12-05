@@ -64,7 +64,7 @@ The UI is designed in **Figma**. When a Figma link is given, match it (use the F
 - Invitation card, event date/time, venue name + map, "Get directions" (opens Google Maps), Yes/No RSVP (changeable), QR code if enabled. Must work offline once loaded.
 
 ### Attendant (`/checkin`, no login)
-- Enter event access code → camera QR scanner (e.g. `@zxing/browser` or `html5-qrcode`) → big full-screen result: green VALID, red INVALID, amber DUPLICATE (REQ-41) → live attendance count.
+- Built (#49): the host's link `/checkin#code=…` opens it (or type the code) → camera QR scanner (BarcodeDetector, else jsQR) → big full-screen result: green VALID, red INVALID, amber DUPLICATE (REQ-41) → attendance count (polled every 15 s), latest scans, type-the-code fallback. The host's guests page has the QR switch, attendants with copy link / copy code / WhatsApp, and live arrivals; the guest's invitation shows their QR ticket (save as image).
 
 ## Frontend conventions
 
