@@ -73,7 +73,7 @@ const schema = z.object({
   PUBLIC_API_ORIGIN: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
   MAIL_FROM: z.preprocess(
     (v) => (v === '' ? undefined : v),
-    z.string().trim().default('MarkieSharkie <no-reply@markiesharkie.pk>'),
+    z.string().trim().default('MarkieSharkie <markiesharkie.support@gmail.com>'),
   ),
 })
 

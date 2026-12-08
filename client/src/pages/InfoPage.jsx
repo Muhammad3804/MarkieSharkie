@@ -1,11 +1,11 @@
 import { Link } from 'react-router-dom'
 import { SLOT_HOLD_MINUTES } from '../lib/booking.js'
+import { SUPPORT_EMAIL } from '../lib/support.js'
 
 // The footer's information pages: help, contact, trust & safety, privacy, terms, planning guide, partner standards,
 // host resources. One layout, content below. Everything said here matches how the platform actually works (SRS:
 // payments tracked not processed, holds, approval, AI image checks, reviews after the event, disputes, NFR-8).
 
-const SUPPORT_EMAIL = 'support@markiesharkie.pk'
 const updated = '1 December 2026'
 
 const link = 'font-semibold text-primary underline underline-offset-4 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-primary'
