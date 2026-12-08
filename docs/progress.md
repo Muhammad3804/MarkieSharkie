@@ -37,7 +37,7 @@ Last updated: 2026-12-05
   `INVALID_JSON` / 413; anything else -> 500 `INTERNAL_ERROR`, no stack or SQL), `notFound`, `validate({ body, params,
   query })` (strict schemas, per-field details), `authenticate`, `requireRole`, `rateLimit`
 - Hardening: helmet, CORS only `CLIENT_ORIGIN` with credentials, JSON 1 MB, cookie-parser, `trust proxy` from env,
-  rate limits register 10/h, login 20/15 min, refresh 60/15 min per IP. Request logs: method, path (no query), status,
+  rate limits register 10/h, login 20/15 min, refresh 300/15 min per IP (60 until 2026-12-08). Request logs: method, path (no query), status,
   request id; no headers, cookies or bodies; pino `redact` for password / token / phone keys; pg `detail` stripped
 - Routes (all in `server/openapi.yaml`):
 
@@ -564,6 +564,19 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   `useAuth` / `useRequireAuth` so the real auth can replace `api/auth.js`
 
 ## Changelog (newest first)
+
+- 2026-12-08: **Front-end sweep (team report: search button, filters clearing).** Root cause of the report: the
+  teammate's database had no venues (seed hadn't landed), so every search showed 0. Fixed / added on the way:
+  search bar: "Any event" instead of the misleading "Wedding, Reception" placeholder, city suggestions, date can't
+  be in the past, guests validated with a message, Search with unchanged values reloads and focuses the results
+  (Explore already kept sidebar filters; verified). 8 footer pages that were dead links now exist
+  (`pages/InfoPage.jsx`: help, contact, trust, privacy, terms, guide, partners, hosts) and a 404 / error page
+  (`pages/NotFound.jsx`, also the router's errorElement). Header: the no-op Language button removed; the menu closes
+  on Escape, outside click and navigation. Admin: Sign out works (was disabled "no accounts yet"), "demo account"
+  label removed, tables scroll inside their card (All venues overflowed 26 px at 1366). Auth (approved by Shayaan):
+  a localStorage session hint so signed-out visitors don't call `/auth/refresh` on every load, and the refresh
+  limit raised 60 → 300 / 15 min per IP (demo rooms share an IP). Checks: crawl of 107 internal links and all pages
+  for 4 roles × 2 widths (no dead links, overflow, page errors), 51 click checks, 8 auth-hint checks.
 
 - 2026-12-05: **EUC-32 View Weather Advisory (REQ-46).** srs-alignment #50; migration **021** (advisory details /
   updated / cleared, `weather_checks`). Server: `integrations/weather.js` (OpenWeatherMap free 5-day forecast, key

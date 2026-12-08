@@ -107,7 +107,8 @@ export default function Approvals() {
         ) : (
           <div className={refreshing ? 'opacity-60 transition-opacity' : ''}>
             {/* Desktop table */}
-            <table className="hidden w-full text-[14px] md:table">
+            <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-[14px]">
               <caption className="sr-only">{`${STATUS_LABELS[params.status]} listings`}</caption>
               <thead className="border-b border-line bg-surface/60">
                 <tr>
@@ -161,6 +162,7 @@ export default function Approvals() {
                 ))}
               </tbody>
             </table>
+            </div>
 
             {/* Mobile cards */}
             <ul className="divide-y divide-line md:hidden">

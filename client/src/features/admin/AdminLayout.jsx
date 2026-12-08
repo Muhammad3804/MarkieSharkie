@@ -8,6 +8,7 @@ import { focusRing } from './styles.js'
 import { useAdminData, useCountsVersion } from './hooks.js'
 import { CURRENT_ADMIN, getNotifications, markNotificationsRead, navCounts, searchAdmin } from '../../api/admin.js'
 import { ago } from './format.js'
+import { useAuth } from '../auth/authContext.js'
 
 // Admin shell: collapsible sidebar (drawer below lg), top bar with search, notifications and the admin menu,
 // breadcrumb, then the page. Every section, tab and filter lives in the URL.
@@ -447,6 +448,8 @@ function NotificationsMenu() {
 
 function AccountMenu() {
   const { open, setOpen, ref, onBlur } = usePopover()
+  const { logout } = useAuth()
+  const navigate = useNavigate()
   return (
     <div ref={ref} className="relative" onBlur={onBlur}>
       <button
@@ -466,7 +469,7 @@ function AccountMenu() {
           <div className="px-3 py-2.5">
             <p className="text-[14px] font-semibold text-ink-strong">{CURRENT_ADMIN.name}</p>
             <p className="truncate text-[13px] text-muted-warm">{CURRENT_ADMIN.email}</p>
-            <p className="mt-1 text-[12px] text-muted-warm">Admin · demo account</p>
+            <p className="mt-1 text-[12px] text-muted-warm">Administrator</p>
           </div>
           <hr className="my-1 border-line" />
           <Link to="/admin/settings" onClick={() => setOpen(false)} className={`flex h-10 items-center gap-2 rounded-lg px-3 text-[14px] text-ink-strong hover:bg-surface ${focusRing}`}>
@@ -475,9 +478,17 @@ function AccountMenu() {
           <Link to="/" className={`flex h-10 items-center gap-2 rounded-lg px-3 text-[14px] text-ink-strong hover:bg-surface ${focusRing}`}>
             <AdminIcon name="globe" className="size-4" /> View public site
           </Link>
-          {/* TODO(auth): sign out clears the session and refresh token. */}
-          <button type="button" disabled title="Sign-in isn’t built yet" className="flex h-10 w-full cursor-not-allowed items-center gap-2 rounded-lg px-3 text-[14px] text-muted-warm">
-            <AdminIcon name="log-out" className="size-4" /> Sign out (no accounts yet)
+          {/* Ends the session (the refresh token is revoked on the server) and goes to the public site. */}
+          <button
+            type="button"
+            onClick={async () => {
+              setOpen(false)
+              await logout()
+              navigate('/')
+            }}
+            className={`flex h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-[14px] text-ink-strong hover:bg-surface ${focusRing}`}
+          >
+            <AdminIcon name="log-out" className="size-4" /> Sign out
           </button>
         </div>
       )}

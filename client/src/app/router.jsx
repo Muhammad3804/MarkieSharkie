@@ -8,6 +8,8 @@ import Landing from '../pages/Landing.jsx'
 import SearchRedirect from './SearchRedirect.jsx'
 import HostResumeRedirect from './HostResumeRedirect.jsx'
 import { AdminPageRoute, AdminShellRoute } from './adminRoutes.jsx'
+import InfoPage from '../pages/InfoPage.jsx'
+import NotFound from '../pages/NotFound.jsx'
 
 export const router = createBrowserRouter([
   {
@@ -21,8 +23,15 @@ export const router = createBrowserRouter([
     children: [
       {
         element: <PublicLayout />,
+        // A page that crashes, or an unknown address, shows the not-found / error page inside the site layout.
+        errorElement: <NotFound />,
         children: [
           { path: '/', element: <Landing /> },
+          // The footer's information pages.
+          ...['help', 'contact', 'trust', 'privacy', 'terms', 'guide', 'partners', 'hosts'].map((page) => ({
+            path: `/${page}`,
+            element: <InfoPage page={page} />,
+          })),
           { path: '/explore', element: <ExploreRoute /> },
           { path: '/search', element: <SearchRedirect /> },
           { path: '/about', element: <AboutRoute /> },
@@ -151,6 +160,7 @@ export const router = createBrowserRouter([
               </RequireAuth>
             ),
           },
+          { path: '*', element: <NotFound /> },
         ],
       },
       // Booking flow, own full-screen shell like the host wizard. Logged-in only.

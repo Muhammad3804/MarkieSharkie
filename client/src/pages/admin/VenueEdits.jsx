@@ -42,7 +42,8 @@ export default function VenueEdits() {
           />
         ) : (
           <div className={refreshing ? 'opacity-60 transition-opacity' : ''}>
-            <table className="hidden w-full text-[14px] md:table">
+            <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-[14px]">
               <caption className="sr-only">{`${STATUS_LABELS[params.status]} edits`}</caption>
               <thead className="border-b border-line bg-surface/60">
                 <tr>
@@ -92,6 +93,7 @@ export default function VenueEdits() {
                 ))}
               </tbody>
             </table>
+            </div>
             <ul className="divide-y divide-line md:hidden">
               {rows.map((row) => (
                 <li key={row.id}>

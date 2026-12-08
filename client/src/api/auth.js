@@ -118,6 +118,29 @@ function clearSessionFlags() {
   document.cookie = `${ALIVE_COOKIE}=; path=/; Max-Age=0; SameSite=Strict`
 }
 
+// --- Session hint -------------------------------------------------------------------------------------------------
+
+// Whether this browser had a session the last time we knew: '1' after a login or a good refresh, '0' after a logout
+// or a refused refresh, missing when unknown. The refresh cookie is httpOnly, so the page can't see it; without this
+// hint every signed-out page load would call /auth/refresh just to hear 401 (and use up its rate limit). Unknown
+// still tries once, so nobody who was logged in before this hint existed is logged out by it. Not a security
+// control: the server decides, the hint only saves a pointless request.
+const HINT_KEY = 'markiesharkie:auth-hint'
+function setHint(value) {
+  try {
+    localStorage.setItem(HINT_KEY, value)
+  } catch {
+    // storage blocked: every load tries the refresh, as before
+  }
+}
+function knownSignedOut() {
+  try {
+    return localStorage.getItem(HINT_KEY) === '0'
+  } catch {
+    return false
+  }
+}
+
 // --- Refresh ------------------------------------------------------------------------------------------------------
 
 // Refresh tokens are single-use, and a reused one logs the account out everywhere. So only one refresh runs at a
@@ -134,9 +157,14 @@ function refreshAccessToken() {
         const data = await apiFetch('/auth/refresh', { method: 'POST', body: {}, auth: false })
         setAccessToken(data.accessToken)
         setSnapshot({ user: toUser(data.user, data.homePath) })
+        setHint('1')
         return true
       } catch (error) {
-        if (error instanceof ApiError && error.status !== 0) setAccessToken(null)
+        if (error instanceof ApiError && error.status !== 0) {
+          setAccessToken(null)
+          // 401: no (valid) session. A 429 / 5xx says nothing about the session, so the hint stays.
+          if (error.status === 401) setHint('0')
+        }
         if (error?.status === 0) throw error // offline: keep what we have
         return false
       }
@@ -150,6 +178,7 @@ function refreshAccessToken() {
 function endSession() {
   setAccessToken(null)
   setSnapshot({ user: null })
+  setHint('0')
 }
 
 configureAuth({
@@ -167,6 +196,8 @@ export function restoreSession() {
   if (!restoring) {
     restoring = (async () => {
       try {
+        // Known to be signed out (logged out, or the last refresh was refused): no request at all.
+        if (knownSignedOut()) return null
         if (sessionOnlyExpired()) {
           await apiFetch('/auth/logout', { method: 'POST', body: {}, auth: false }).catch(() => {})
           clearSessionFlags()
@@ -216,6 +247,7 @@ export async function logInWithPassword({ identifier, password, remember = true 
   setAccessToken(data.accessToken)
   clearSessionFlags()
   markSessionOnly(!remember)
+  setHint('1')
   setSnapshot({ ready: true, user: toUser(data.user, data.homePath) })
   broadcast('login')
   // firstLogin (the account had never logged in) picks the welcome message; it isn't kept on the session user.

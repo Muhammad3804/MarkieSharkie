@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import Logo from '../ui/Logo.jsx'
 import Button from '../ui/Button.jsx'
 import UserMenu from '../../features/auth/UserMenu.jsx'
 import NotificationBell from '../../features/notifications/NotificationBell.jsx'
 import { useAuth, useRequireAuth } from '../../features/auth/authContext.js'
 import menuIcon from '../../assets/icons/menu.svg'
-import langIcon from '../../assets/icons/lang.svg'
 
 const links = [
   { to: '/', label: 'Home' },
@@ -35,6 +34,34 @@ export default function SiteHeader() {
   const navigate = useNavigate()
   const loginButton = useRef(null)
   const focusLogin = useRef(false)
+  const menuArea = useRef(null)
+  const { pathname } = useLocation()
+  const [menuFor, setMenuFor] = useState(pathname)
+
+  // Going to another page closes the menu.
+  if (menuFor !== pathname) {
+    setMenuFor(pathname)
+    if (menuOpen) setMenuOpen(false)
+  }
+
+  // Escape or a click / tap outside closes the menu (Escape hands focus back to the Menu button).
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      setMenuOpen(false)
+      menuArea.current?.querySelector('[aria-controls="mobile-menu"]')?.focus()
+    }
+    const onPointer = (event) => {
+      if (!menuArea.current?.contains(event.target)) setMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [menuOpen])
 
   // After logging out the avatar menu is gone, so put focus on the Log in button that replaces it.
   useEffect(() => {
@@ -54,7 +81,7 @@ export default function SiteHeader() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-white">
-      <div className="page-container relative grid h-[116px] grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6 xl:grid-cols-[minmax(241px,1fr)_minmax(0,850px)_minmax(241px,1fr)] xl:gap-10">
+      <div ref={menuArea} className="page-container relative grid h-[116px] grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-6 xl:grid-cols-[minmax(241px,1fr)_minmax(0,850px)_minmax(241px,1fr)] xl:gap-10">
         <Logo className="-mr-[60px] origin-left scale-75 max-[359px]:-mr-[92px] max-[359px]:scale-[0.62] sm:mr-0 sm:scale-100" />
 
         <nav aria-label="Main" className="hidden h-[50px] w-full max-w-[850px] items-center justify-center gap-[clamp(32px,4vw,82px)] justify-self-center rounded-[30px] bg-white drop-shadow-pill xl:flex">
@@ -67,7 +94,6 @@ export default function SiteHeader() {
 
         <div className="col-start-3 flex items-center gap-3 justify-self-end sm:gap-[25px]">
           <IconButton icon={menuIcon} label="Menu" aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen((open) => !open)} />
-          <IconButton icon={langIcon} label="Language" className="hidden sm:block" />
           {/* EUC-31: admins work from the admin dashboard; everyone else gets the bell. */}
           {user && user.role !== 'admin' && <NotificationBell />}
           {user ? (

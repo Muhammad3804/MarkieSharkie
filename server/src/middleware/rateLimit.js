@@ -8,7 +8,9 @@ const MINUTE = 60 * 1000
 export const AUTH_RATE_LIMITS = Object.freeze({
   register: { windowMs: 60 * MINUTE, limit: 10 },
   login: { windowMs: 15 * MINUTE, limit: 20 },
-  refresh: { windowMs: 15 * MINUTE, limit: 60 },
+  // Every logged-in page load refreshes once; a demo room or a family on one Wi-Fi shares an IP. Refresh tokens are
+  // 256 random bits (single use), so this limit is about load, not guessing.
+  refresh: { windowMs: 15 * MINUTE, limit: 300 },
   // REQ-2 password reset: per IP, plus per email address (so one inbox can't be flooded from many IPs).
   forgotPassword: { windowMs: 15 * MINUTE, limit: 10 },
   forgotPasswordPerEmail: { windowMs: 15 * MINUTE, limit: 3, by: 'email' },

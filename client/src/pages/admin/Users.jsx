@@ -76,7 +76,8 @@ export default function Users() {
           <EmptyState icon="users" title="No users match" body="Try another search, role or status." action={(params.q || params.status) && <Button variant="secondary" onClick={() => setParams({ q: '', status: '' })}>Clear search</Button>} />
         ) : (
           <div className={refreshing ? 'opacity-60 transition-opacity' : ''}>
-            <table className="hidden w-full text-[14px] md:table">
+            <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-[14px]">
               <caption className="sr-only">Users</caption>
               <thead className="border-b border-line bg-surface/60">
                 <tr>
@@ -116,6 +117,7 @@ export default function Users() {
                 ))}
               </tbody>
             </table>
+            </div>
             <ul className="divide-y divide-line md:hidden">
               {rows.map((user) => (
                 <li key={user.id}>

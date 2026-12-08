@@ -49,7 +49,8 @@ export default function AuditLog() {
           <EmptyState icon="history" title={params.q || params.action ? 'No entries match' : 'No admin actions yet'} body={params.q || params.action ? 'Try another search or action type.' : 'Approvals, suspensions and other decisions are recorded here.'} />
         ) : (
           <div className={refreshing ? 'opacity-60 transition-opacity' : ''}>
-            <table className="hidden w-full text-[14px] md:table">
+            <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-[14px]">
               <caption className="sr-only">Admin actions, newest first</caption>
               <thead className="border-b border-line bg-surface/60">
                 <tr>
@@ -86,6 +87,7 @@ export default function AuditLog() {
                 ))}
               </tbody>
             </table>
+            </div>
             <ol className="divide-y divide-line md:hidden">
               {rows.map((entry) => (
                 <li key={entry.logId} className="flex gap-3 px-3 py-3">

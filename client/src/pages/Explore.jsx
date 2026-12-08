@@ -103,10 +103,20 @@ export default function Explore() {
   const closeSheet = useCallback(() => setSheetOpen(false), [])
   const clearFilters = () => update(SIDEBAR_DEFAULTS)
 
+  // The search bar changes only its own four fields; the sidebar filters, sort and map stay as they are. Searching
+  // again with the same values reloads the results. Either way the results heading gets focus (and comes into view),
+  // so pressing Search always visibly does something.
   function handleSearch(values) {
     const { city, date, guests, eventType } = parseFilters(new URLSearchParams(values))
-    update({ city, date, guests, eventType }, { push: true })
+    const current = latest.current.filters
+    const same = current.city === city && current.date === date && current.guests === guests && current.eventType === eventType
+    if (same) reload()
+    else update({ city, date, guests, eventType }, { push: true })
     if (searchOpen) toggleSearch(false)
+    requestAnimationFrame(() => {
+      resultsHeading.current?.focus({ preventScroll: true })
+      resultsHeading.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
   }
 
   const activeCount = countActiveFilters(filters)

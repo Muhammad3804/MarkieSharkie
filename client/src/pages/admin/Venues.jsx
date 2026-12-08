@@ -65,7 +65,9 @@ export default function Venues() {
           <EmptyState icon={params.q || params.city ? 'search' : 'building'} title={params.q || params.city ? 'No venues match' : params.status === 'suspended' ? 'No suspended venues' : 'No live venues'} body={params.q || params.city ? 'Try another search or city.' : undefined} action={(params.q || params.city) && <Button variant="secondary" onClick={() => setParams({ q: '', city: '' })}>Clear search</Button>} />
         ) : (
           <div className={refreshing ? 'opacity-60 transition-opacity' : ''}>
-            <table className="hidden w-full text-[14px] md:table">
+            {/* Long names truncate inside the first column; anything still too wide scrolls inside the card, never the page. */}
+            <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-[14px]">
               <caption className="sr-only">{params.status === 'live' ? 'Live venues' : 'Suspended venues'}</caption>
               <thead className="border-b border-line bg-surface/60">
                 <tr>
@@ -80,12 +82,12 @@ export default function Venues() {
               <tbody className="divide-y divide-line">
                 {rows.map((venue) => (
                   <tr key={venue.id} className="hover:bg-surface/60">
-                    <td className="py-2.5 pr-3 pl-4">
-                      <div className="flex items-center gap-3">
+                    <td className="max-w-[22rem] py-2.5 pr-3 pl-4">
+                      <div className="flex min-w-0 items-center gap-3">
                         {venue.image ? <img src={venue.image} alt="" width="48" height="40" loading="lazy" className="h-10 w-12 shrink-0 rounded-md bg-surface object-cover" /> : <span className="h-10 w-12 shrink-0 rounded-md bg-surface" />}
                         <div className="min-w-0">
-                          <p className="flex items-center gap-2 truncate font-medium text-ink-strong">
-                            {venue.name}
+                          <p className="flex min-w-0 items-center gap-2 font-medium text-ink-strong">
+                            <span className="truncate">{venue.name}</span>
                             {venue.source === 'listing' && <span className="rounded bg-rose px-1.5 py-px text-[11px] font-semibold text-primary">New</span>}
                           </p>
                           <p className="truncate text-[13px] text-muted-warm">{venue.area}, {venue.city} · {venue.ownerName}</p>
@@ -103,6 +105,7 @@ export default function Venues() {
                 ))}
               </tbody>
             </table>
+            </div>
             <ul className="divide-y divide-line md:hidden">
               {rows.map((venue) => (
                 <li key={venue.id} className="flex flex-col gap-2.5 px-3 py-3">
