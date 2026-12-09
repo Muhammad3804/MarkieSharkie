@@ -37,7 +37,7 @@ export default function DatePickerPopover({ availability, selectedKey, onSelect,
           onClose({ restoreFocus: true })
         }
       }}
-      className="absolute inset-x-0 top-full z-20 mt-2 rounded-[18px] border border-line bg-white p-4 shadow-[0_2px_6px_rgba(41,28,31,0.06),0_18px_44px_-12px_rgba(41,28,31,0.28)]"
+      className="absolute inset-x-0 top-full z-20 mt-2 transition-[opacity,translate] duration-150 ease-out starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none rounded-[18px] border border-line bg-white p-4 shadow-[0_2px_6px_rgba(41,28,31,0.06),0_18px_44px_-12px_rgba(41,28,31,0.28)]"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <MonthNavButton direction={-1} disabled={nav.offset === 0} onClick={() => nav.shift(-1)} />

@@ -73,5 +73,16 @@ The UI is designed in **Figma**. When a Figma link is given, match it (use the F
 - Forms: React Hook Form + Zod (share schemas with the server where practical).
 - Socket: one client instance in `lib/socket.js`; calendar components subscribe to `slot:updated` and update the query cache.
 - Components: `components/ui/` primitives; feature components live in `features/<module>/`.
+- Dropdowns and dates: always `components/ui/Select.jsx` and `components/ui/DatePicker.jsx`, never a native `<select>`
+  or `<input type="date">`. Same API as the native controls (`value` / `defaultValue`, `name`, `id` for
+  `<label htmlFor>`, `aria-*`, and `onChange(event)` with `event.target.value`), so swapping one in changes no logic.
+  `className` styles the trigger to match the form around it; the panel is shared: 12–16px radius, `border-line`,
+  `shadow-modal`, blush hover, maroon selected (check mark / filled day), 150ms fade-scale in, 100ms out, none under
+  reduced motion, 44px rows on touch screens. Panels open as a manual popover (top layer), so `overflow-hidden`
+  parents and modal `<dialog>`s don't clip or cover them; they flip above the field when there is no room below.
+  Keyboard: Select = Up / Down, Home / End, Page Up / Down, type-ahead, Enter / Space, Esc, Tab;
+  DatePicker = arrows (day / week), Home / End, Page Up / Down (Shift: year), Enter / Space, Esc returns focus.
+  DatePicker honours `min` / `max`, offers Today, and Clear unless `required`. The venue page's Event date keeps its
+  availability calendar (`components/venue/DatePickerPopover.jsx`, free / booked dots per slot) in the same style.
 - 3D: react-three-fiber + drei; `.glb` via `useGLTF`, 360 images via a sphere with inverted normals. Lazy-load the 3D bundle.
 - No `dangerouslySetInnerHTML` (chatbot output included).

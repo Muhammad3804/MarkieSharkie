@@ -4,21 +4,23 @@ import { EVENT_TYPES } from '../explore/filters.js'
 import { CITIES } from '../host/options.js'
 import { todayKey } from '../../lib/format.js'
 import searchIcon from '../../assets/icons/search.svg'
+import Select from '../../components/ui/Select.jsx'
+import DatePicker from '../../components/ui/DatePicker.jsx'
 
 const fieldClass = 'flex flex-col justify-center gap-[2px] px-6 py-[10px] lg:h-full'
 const labelClass = 'text-[11px] font-bold uppercase tracking-[0.8px] text-ink'
 const inputClass = 'w-full bg-transparent text-[14px] text-ink outline-none placeholder:text-placeholder'
+const triggerClass = 'w-full rounded-md bg-transparent text-[14px] text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
 const divider = <span aria-hidden className="h-px w-full bg-accent lg:h-[40px] lg:w-px lg:shrink-0" />
 const MAX_GUESTS = 20000
 
 // Fields are uncontrolled; `initial` prefills them ({ city, eventType, guests, date }). Remount with a new `key`
 // to refill. Submits to /explore, or to onSearch(values) when the page handles the search itself (Explore keeps
-// the sidebar filters and only changes these four). Location suggests the cities we list; the date can't be in the
-// past; guests must be a whole number from 1.
+// the sidebar filters and only changes these four). Location picks one of the cities we list; the date can’t be in the
+// past (both open our own Select / DatePicker); guests must be a whole number from 1.
 export default function SearchBar({ initial = {}, onSearch, className = '' }) {
   const navigate = useNavigate()
   const id = useId()
-  const [hasDate, setHasDate] = useState(Boolean(initial.date))
   const [error, setError] = useState('')
   const today = todayKey()
 
@@ -51,25 +53,28 @@ export default function SearchBar({ initial = {}, onSearch, className = '' }) {
         onSubmit={handleSubmit}
         className="flex w-full flex-col overflow-hidden rounded-[32px] border border-accent bg-white shadow-search lg:h-16 lg:flex-row lg:items-center"
       >
-        <label className={`${fieldClass} lg:w-[220px] lg:pl-7 lg:pr-5`}>
-          <span className={labelClass}>Location</span>
-          <input name="city" defaultValue={initial.city} list={`${id}-cities`} autoComplete="off" placeholder="Select city" maxLength={80} className={inputClass} />
-          <datalist id={`${id}-cities`}>
-            {CITIES.map((c) => (
-              <option key={c.value} value={c.value} />
-            ))}
-          </datalist>
-        </label>
+        <div className={`${fieldClass} lg:w-[220px] lg:pl-7 lg:pr-5`}>
+          <label htmlFor={`${id}-city`} className={labelClass}>Location</label>
+          <Select
+            id={`${id}-city`}
+            name="city"
+            defaultValue={initial.city ?? ''}
+            placeholder="Select city"
+            options={[{ value: '', label: 'Any city' }, ...CITIES.map((c) => ({ value: c.value, label: c.label ?? c.value }))]}
+            className={triggerClass}
+          />
+        </div>
         {divider}
-        <label className={`${fieldClass} lg:w-[200px] lg:pr-5`}>
-          <span className={labelClass}>Event type</span>
-          <select name="eventType" defaultValue={initial.eventType ?? ''} className={`${inputClass} cursor-pointer`}>
-            <option value="">Any event</option>
-            {EVENT_TYPES.map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
+        <div className={`${fieldClass} lg:w-[200px] lg:pr-5`}>
+          <label htmlFor={`${id}-eventType`} className={labelClass}>Event type</label>
+          <Select
+            id={`${id}-eventType`}
+            name="eventType"
+            defaultValue={initial.eventType ?? ''}
+            options={[{ value: '', label: 'Any event' }, ...EVENT_TYPES.map(([value, label]) => ({ value, label }))]}
+            className={triggerClass}
+          />
+        </div>
         {divider}
         <label className={`${fieldClass} lg:w-[170px] lg:pr-5`}>
           <span className={labelClass}>Guests</span>
@@ -88,21 +93,19 @@ export default function SearchBar({ initial = {}, onSearch, className = '' }) {
           />
         </label>
         {divider}
-        <label className={`${fieldClass} lg:w-[190px] lg:pr-5`}>
-          <span className={labelClass}>Date</span>
-          <input
+        <div className={`${fieldClass} lg:w-[190px] lg:pr-5`}>
+          <label htmlFor={`${id}-date`} className={labelClass}>Date</label>
+          <DatePicker
+            id={`${id}-date`}
             name="date"
-            type="date"
             min={today}
-            defaultValue={initial.date}
+            defaultValue={initial.date ?? ''}
+            placeholder="Add date"
             aria-describedby={error ? `${id}-error` : undefined}
-            onChange={(event) => {
-              setHasDate(Boolean(event.target.value))
-              if (error) setError('')
-            }}
-            className={`${inputClass} cursor-pointer ${hasDate ? '' : 'text-placeholder'}`}
+            onChange={() => error && setError('')}
+            className={triggerClass}
           />
-        </label>
+        </div>
         <button
           type="submit"
           className="flex h-16 shrink-0 cursor-pointer items-center justify-center gap-2 bg-primary px-[14px] text-[15px] font-semibold text-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white lg:ml-auto lg:w-[175px]"

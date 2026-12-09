@@ -571,6 +571,17 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-10: **One Select and one DatePicker.** New `components/ui/Select.jsx` (select-only combobox) and
+  `components/ui/DatePicker.jsx` (month grid), sharing `popover.js` (top-layer panel, placement, motion) and
+  `fieldParts.jsx`. They replace every native `<select>`, `<input type="date">` and the Location datalist:
+  landing / Explore search bar, Explore sort and event-type filter, venue booking panel (Hall, Start time, Menu),
+  booking flow menu, host wizard / listing editor city, auth + profile city fields, admin filters (Approvals,
+  Venues, Users, Reports, Audit log) and the change-role dialog, owner bookings / calendar venue pickers, offline
+  booking, record payment (method + date), request quote, quotation "Valid until", invitation "Reply by". Same
+  value / onChange contract (onChange gets `{ target: { value, name } }`), so no handler changed. The venue page
+  Event date keeps its availability calendar (now with the same open animation). Location is now a pick list of
+  our cities ("Any city" first) instead of free text with suggestions. Docs: ui-and-dashboards.md conventions.
+
 - 2026-12-10: **Search placeholder.** The Location field of the search bar (`SearchBar.jsx`) now says
   "Select city" instead of "Where are you celebrating?". Text only; search behaviour unchanged.
 

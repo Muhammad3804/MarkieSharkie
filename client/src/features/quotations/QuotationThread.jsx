@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { Link } from 'react-router-dom'
+import DatePicker from '../../components/ui/DatePicker.jsx'
 import {
   QUOTATION_STATUS,
   ROUND_STATUS,
@@ -348,7 +349,7 @@ function OfferForm({ q, owner, busy, first, onCancel, onSubmit }) {
           <label htmlFor={`${id}-until`} className="text-[14px] font-semibold text-ink-strong">
             Valid until
           </label>
-          <input id={`${id}-until`} type="date" min={today} max={q.slot.date} value={form.validUntil} onChange={(e) => set({ validUntil: e.target.value })} aria-invalid={Boolean(errors.validUntil) || undefined} aria-describedby={`${id}-until-note`} className={input} />
+          <DatePicker id={`${id}-until`} min={today} max={q.slot.date} value={form.validUntil} onChange={(e) => set({ validUntil: e.target.value })} aria-invalid={Boolean(errors.validUntil) || undefined} aria-describedby={`${id}-until-note`} className={input} />
           <p id={`${id}-until-note`} role={errors.validUntil ? 'alert' : undefined} className={`text-[13px] ${errors.validUntil ? 'text-danger' : 'text-muted-warm'}`}>
             {errors.validUntil || 'After this date the quotation expires if the customer hasn’t replied.'}
           </p>

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { BookingError, logOfflineBooking } from '../../api/bookings.js'
+import Select from '../../components/ui/Select.jsx'
 import { EVENT_TYPES } from '../host/options.js'
 import { formatEventDate } from '../../lib/format.js'
 import { normalizePkMobile } from '../../lib/phone.js'
@@ -132,14 +133,7 @@ export default function OfflineBookingDialog({ target, onClose, onSaved, onPickS
               <label htmlFor={`${id}-eventType`} className={label}>
                 Event type
               </label>
-              <select id={`${id}-eventType`} value={form.eventType} onChange={change('eventType')} aria-invalid={Boolean(errors.eventType)} aria-describedby={`${id}-eventType-note`} className={`${field} h-[46px] cursor-pointer`}>
-                <option value="">Choose…</option>
-                {EVENT_TYPES.map((e) => (
-                  <option key={e.value} value={e.value}>
-                    {e.label}
-                  </option>
-                ))}
-              </select>
+              <Select id={`${id}-eventType`} value={form.eventType} onChange={change('eventType')} aria-invalid={Boolean(errors.eventType)} aria-describedby={`${id}-eventType-note`} placeholder="Choose…" options={EVENT_TYPES.map((e) => ({ value: e.value, label: e.label }))} className={`${field} h-[46px]`} />
               <p id={`${id}-eventType-note`} role={errors.eventType ? 'alert' : undefined} className="text-[13px] text-danger">
                 {errors.eventType || ''}
               </p>

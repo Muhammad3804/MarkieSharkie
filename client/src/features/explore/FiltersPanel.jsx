@@ -1,5 +1,6 @@
 import { useId, useState } from 'react'
 import { AMENITY_FILTERS, CAPACITY_OPTIONS, EVENT_TYPES, RATING_OPTIONS, SETTINGS } from './filters.js'
+import Select from '../../components/ui/Select.jsx'
 
 const VISIBLE_AMENITIES = 6
 const groupTitle = 'text-[15px] font-semibold text-ink-strong'
@@ -35,17 +36,13 @@ export default function FiltersPanel({ filters, priceRange, onChange }) {
 
       <div className="flex flex-col gap-3 py-6">
         <label htmlFor={`${id}-event`} className={groupTitle}>Event type</label>
-        <select
+        <Select
           id={`${id}-event`}
           value={filters.eventType}
           onChange={(event) => onChange({ eventType: event.target.value })}
-          className="h-11 rounded-[12px] border border-outline-strong bg-white px-3 text-[14px] text-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <option value="">Any event</option>
-          {EVENT_TYPES.map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
+          options={[{ value: '', label: 'Any event' }, ...EVENT_TYPES.map(([value, label]) => ({ value, label }))]}
+          className="h-11 rounded-[12px] border border-outline-strong bg-white px-3 text-[14px] text-ink-strong hover:border-ink-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        />
       </div>
 
       <div className="py-6">

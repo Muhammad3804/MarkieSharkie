@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Select from '../../components/ui/Select.jsx'
 import { BookingError, blockSlot, cancelOfflineBooking, getOwnerCalendar, unblockSlot } from '../../api/bookings.js'
 import { listMyListings } from '../../api/owner.js'
 import Button from '../../components/ui/Button.jsx'
@@ -166,16 +167,10 @@ function CalendarPage() {
     <Shell live={live}>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         {venues.length > 1 ? (
-          <label className="flex min-w-0 items-center gap-2 text-[14px] font-medium text-ink-strong">
-            Venue
-            <select value={venueId} onChange={(e) => set({ venue: e.target.value, day: '' })} className="h-11 min-w-0 max-w-[240px] cursor-pointer rounded-xl border border-outline-strong bg-white px-3 text-[14px] focus-visible:outline-2 focus-visible:outline-primary">
-              {venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex min-w-0 items-center gap-2 text-[14px] font-medium text-ink-strong">
+            <span aria-hidden="true">Venue</span>
+            <Select aria-label="Venue" value={venueId} onChange={(e) => set({ venue: e.target.value, day: '' })} options={venues.map((v) => ({ value: v.id, label: v.name }))} className="h-11 min-w-0 max-w-[240px] rounded-xl border border-outline-strong bg-white px-3 text-[14px] hover:border-ink-strong focus-visible:outline-2 focus-visible:outline-primary" />
+          </div>
         ) : (
           <p className="text-[15px] font-semibold text-ink-strong">{venues[0].name}</p>
         )}

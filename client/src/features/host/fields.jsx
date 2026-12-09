@@ -3,6 +3,8 @@ import HostIcon from './icons.jsx'
 import { HeadingLevelContext, useWizard } from './WizardContext.js'
 import { newId } from './draft.js'
 import { fieldId, inputClass } from './fieldStyles.js'
+import Select from '../../components/ui/Select.jsx'
+import DatePicker from '../../components/ui/DatePicker.jsx'
 
 // Form building blocks for the host wizard. Every control has a visible label; errors sit under the field and
 // are linked with aria-describedby. Error ids are derived from the field id: `${id}-error`.
@@ -51,16 +53,30 @@ export function TextField({ path, label, hint, value, onChange, optional, classN
       </label>
       <div className="relative">
         {prefix && <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-[16px] text-muted-warm">{prefix}</span>}
-        <input
-          id={id}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          onBlur={() => touch(path)}
-          aria-invalid={error ? 'true' : undefined}
-          aria-describedby={describedBy(hintId, error && `${id}-error`)}
-          className={`${inputClass} h-14 ${prefix ? 'pl-12' : ''} ${inputClassName}`}
-          {...props}
-        />
+        {props.type === 'date' ? (
+          <DatePicker
+            id={id}
+            value={value}
+            min={props.min}
+            max={props.max}
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={() => touch(path)}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy(hintId, error && `${id}-error`)}
+            className={`${inputClass} h-14 ${inputClassName}`}
+          />
+        ) : (
+          <input
+            id={id}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            onBlur={() => touch(path)}
+            aria-invalid={error ? 'true' : undefined}
+            aria-describedby={describedBy(hintId, error && `${id}-error`)}
+            className={`${inputClass} h-14 ${prefix ? 'pl-12' : ''} ${inputClassName}`}
+            {...props}
+          />
+        )}
         {suffix && <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-[16px] text-muted-warm">{suffix}</span>}
       </div>
       {hint && (
@@ -117,26 +133,17 @@ export function SelectField({ path, label, value, onChange, options, placeholder
       <label htmlFor={id} className="mb-2 block text-[15px] font-medium text-ink-strong">
         {label}
       </label>
-      <select
+      <Select
         id={id}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={() => touch(path)}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`${inputClass} h-14 cursor-pointer appearance-none bg-[url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23241f20'%20stroke-width='2'%3E%3Cpath%20d='m6%209%206%206%206-6'/%3E%3C/svg%3E")] bg-[length:20px] bg-[right_16px_center] bg-no-repeat pr-12`}
-      >
-        {placeholder && (
-          <option value="" disabled>
-            {placeholder}
-          </option>
-        )}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label ?? option.value}
-          </option>
-        ))}
-      </select>
+        placeholder={placeholder}
+        options={options.map((option) => ({ value: option.value, label: option.label ?? option.value }))}
+        className={`${inputClass} h-14`}
+      />
       <ErrorText id={`${id}-error`}>{error}</ErrorText>
     </div>
   )
