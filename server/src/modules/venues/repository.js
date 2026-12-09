@@ -6,7 +6,7 @@ import { queryAll } from '../../db/queryAll.js'
 // Public = approval_status 'approved' AND is_active (REQ-7, srs-alignment #29): pending, rejected,
 // changes_requested and suspended venues never come back from the public queries here.
 
-const CARD_COLUMNS = `
+export const CARD_COLUMNS = `
   v.venue_id, v.name, v.area, v.city, v.capacity, v.base_price, v.avg_rating, v.venue_type,
   v.supported_events::text[] AS supported_events, -- enum arrays come back as '{a,b}' strings without the cast
   v.facilities, v.category, v.reviewed_at, v.created_at, v.google_maps_url,

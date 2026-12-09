@@ -161,6 +161,9 @@ Rules enforced in services (need data from several tables): review only after `c
   `venue_images_default_decision` fills `decision` for writers that only set `verification_status` (seed, test
   helpers). `venue_emails` (onboarded / ai_rejected, `UNIQUE (venue_id, kind, submission)`, status, attempts,
   last_error code). Down section tested.
+- **022 saved-venues** (#51, `[Design]`): new `saved_venues` (user_id, venue_id, saved_at; PK (user_id, venue_id),
+  both FKs ON DELETE CASCADE; indexes (user_id, saved_at DESC) and venue_id). The account's wishlist; only public
+  venues are listed or can be saved (checked in the API). Down section drops it.
 - **021 weather-advisories** (#50): on the ERD `weather_advisories`, `details` (jsonb: hours, rain mm, chance, wind,
   source), `updated_at` (+ trigger), `cleared_at`, checks (condition heavy_rain / thunderstorm, message 1–500). New
   `weather_checks` (one per booking: status ok / failed / out_of_range, checked_at, next_check_at, attempts,

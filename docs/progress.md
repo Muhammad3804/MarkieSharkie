@@ -3,7 +3,7 @@
 Read this at the start of every session. Update it at the end of every task (changelog entry, plus Current state,
 Decisions and TODO if they changed) and commit it with the code.
 
-Last updated: 2026-12-05
+Last updated: 2026-12-09
 
 ## Current state
 
@@ -51,6 +51,7 @@ Last updated: 2026-12-05
 | `GET /api/me` | any role | EUC-03 2, REQ-4 |
 | `PATCH /api/me` | customer, venue_owner, decorator | EUC-03 3-7 |
 | `GET /api/me/searches`, `GET /api/me/bookings` | customer | EUC-03 2, REQ-4 |
+| `GET`, `POST .../merge`, `PUT` / `DELETE /api/me/saved-venues[/:venueId]` | customer, venue_owner, decorator | [Design] srs-alignment #51 |
 
 - Sessions: access JWT HS256 15 min `{ sub, role }` + iss `markiesharkie-api` / aud `markiesharkie-client`; refresh
   token 32 random bytes base64url, SHA-256 in `refresh_tokens`, cookie `ms_refresh` (httpOnly, SameSite=Strict,
@@ -87,6 +88,7 @@ Last updated: 2026-12-05
 | `/about` | `pages/About.jsx` | lazy via `app/VenueDetailRoute.jsx` (`AboutRoute`); `#how-it-works`, `#features`, `#team`, `#faq` anchors |
 | `/venues/:id` | `pages/VenueDetail.jsx` | lazy via `app/VenueDetailRoute.jsx`; tabs via `?tab=halls\|menu\|availability\|reviews` |
 | `/venues/:id/photos` | `pages/VenuePhotos.jsx` | lazy; `?hall=` and `#photoId` select hall/photo |
+| `/saved` | `pages/SavedVenues.jsx` | lazy, public; saved venues (wishlist) of this browser, linked from the account menu |
 | `/host` | `pages/HostIntro.jsx` | lazy; "Become a host" landing, "Continue your listing" card when a draft exists |
 | `/host/submitted` | `pages/HostSubmitted.jsx` | lazy; "Pending verification" success screen |
 | `/me` | `pages/Profile.jsx` | lazy (`ProfileRoute`); EUC-03 profile for every role, edit via `PATCH /api/me` (admins read-only), customer past searches + bookings from `/api/me/searches`, `/api/me/bookings`; `RequireAuth`; linked from the avatar menu |
@@ -154,8 +156,12 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   `FiltersPanel`, `FilterSheet` (mobile `<dialog>` bottom sheet), `Pagination`, `VenueMap` (Leaflet)
 - `src/features/about/`: `content.js` (customer/owner steps, features, team, FAQs; each line tagged with the REQ it
   describes), `icons.jsx` (inline Lucide-shape SVGs, `currentColor`), `usePlatformStats`
-- `src/features/wishlist/`: `wishlist.js` (`useIsWishlisted`, `toggleWishlist`; localStorage `markiesharkie:wishlist`,
-  synced across tabs), `WishlistButton`
+- `src/features/wishlist/`: `wishlist.js` (`useIsWishlisted`, `useWishlistIds`, `useWishlistMode`, `toggleWishlist`,
+  `removeFromWishlist`; the account via `api/savedVenues.js` when signed in, else localStorage
+  `markiesharkie:wishlist`), `WishlistButton`. The venue page's
+  Save button uses the same store
+- `src/features/explore/lastSearch.js`: last Explore URL in sessionStorage (the venue page's back arrow)
+- `src/features/profile/ChangePassword.jsx`: Profile password change by emailed code, stays logged in
 - `src/features/search/SearchBar.jsx` (field `city`, prefill via `initial`, submits to `/explore` or `onSearch`), `src/features/venues/VenueCard.jsx`, `VenueRow.jsx` (landing)
 - `src/components/ui/`: `Button` (primary/outline, `to` renders a Link), `Logo`
 - `src/components/venue/`: `Gallery`, `SectionTabs`, `ListingSummary`, `HostRow`, `TrustDetails`, `AboutSection`,
@@ -564,6 +570,39 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   `useAuth` / `useRequireAuth` so the real auth can replace `api/auth.js`
 
 ## Changelog (newest first)
+
+- 2026-12-09: **Email over HTTPS (Brevo) for Render; venue page tweaks** (same branch). Render's free plan blocks
+  outbound SMTP (ports 25 / 465 / 587, since 2025-09), so the deployed API's Gmail SMTP timed out and no email arrived
+  (the reset endpoint still answered "sent": sending is in the background). `integrations/mailer.js` now sends through
+  Brevo's transactional API (port 443, 15 s timeout) when `BREVO_API_KEY` is set, else SMTP as before; `npm run
+  mail:check` checks the key and that MAIL_FROM is a verified Brevo sender. `BREVO_API_KEY` added to `.env.example`,
+  `render.yaml` (sync: false) and `docs/deployment.md`; env test for the provider choice. Venue page: "Back to
+  results" is now a bold burgundy back arrow (aria-label kept); Save no longer shows a status line, the button
+  highlights. The navbar Explore link is plain `/explore` again (always page 1); only the back arrow restores the
+  last search and page.
+
+- 2026-12-09: **Saved venues sync to the account** (same branch). Migration 022 `saved_venues` (`[Design]`,
+  srs-alignment #51; schema.sql + database.md updated). New server module `modules/savedVenues/`:
+  `GET /api/me/saved-venues` (venue cards + savedAt, newest first, public venues only), `PUT` / `DELETE
+  /api/me/saved-venues/:venueId` (idempotent, 404 for a venue that isn't public), `POST /api/me/saved-venues/merge`
+  (≤200 ids). Customer, venue owner, decorator; admins 403. OpenAPI updated; 8 tests in `tests/saved-venues.test.js`.
+  Client: `api/savedVenues.js`; `features/wishlist/wishlist.js` now uses the account when signed in (login merges the
+  browser list into it and clears it locally; optimistic writes queued in click order, re-read on failure; other
+  tabs told over a BroadcastChannel) and localStorage when signed out or if the account can't be reached (e.g. an API
+  without the route yet). `/saved` loads the account list in one request. **The deployed API needs a redeploy** (Render
+  runs the migration on start) before accounts sync; until then the client quietly keeps the browser list.
+
+- 2026-12-09: **Saved venues, password change in Profile, Explore position, UI fixes** (branch
+  `feat/profile-saved-venues-ux`). `/saved` page (`pages/SavedVenues.jsx`) lists the wishlist with VenueCards (each from
+  `GET /api/venues/:id`; venues no longer listed can be removed), linked as "Saved venues" (with a count) in the account
+  menu under Notifications. The venue page's Save button was local state only; it now uses the wishlist store (heart
+  fills, "Saved"). Profile "Password" section: send a code to the account email, enter code + new password; uses the
+  existing forgot/reset endpoints, then `changePassword()` in `api/auth.js` logs straight back in with the new password
+  (other devices stay logged out). No server change. Hamburger menu hidden at `xl` and up, where the nav links show (it
+  stays below `xl`, where it is the only nav). Reviews rating breakdown: half the review grid wide, full-width tracks
+  with star label and count. Explore remembers its last URL per tab (`features/explore/lastSearch.js`): the navbar
+  Explore link (from other pages) and a new "Back to results" link on the venue page return to the same search and
+  page. Client lint (oxlint) and build pass; not checked in a browser.
 
 - 2026-12-09: **Render deployment (free plan).** `render.yaml` Blueprint (free web service + free Postgres 16 in
   Singapore; build `npm ci --omit=dev`, start `npm run migrate && npm start`, health `/api/health`; secrets
@@ -1164,7 +1203,8 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   step first
 - About team: photos and roles are placeholders (`TEAM` in `features/about/content.js`)
 - Search history (REQ-12 "each search saved") and personalised recommendations (REQ-15) need the server
-- Wishlist is per browser (localStorage), not per account. No wishlist page yet
+- Saved venues sync to the account when signed in (`saved_venues`, srs-alignment #51); signed out they stay in the
+  browser and merge into the account at the next login
 - OSM tile servers have a usage policy; heavy production traffic would need a tile provider or self-hosted tiles
 - Map pins overlap when venues are close (no clustering)
 - Halls: `halls` is in `db/schema.sql` but deviates from the ERD (Figure 6). Explain it to the panel (srs-alignment #17)

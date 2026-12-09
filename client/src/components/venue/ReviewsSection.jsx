@@ -20,10 +20,11 @@ const PAGE_SIZE = 10
 export default function ReviewsSection({ venue, limit, onShowAll }) {
   const [more, setMore] = useState({ reviews: [], page: 1, status: 'idle' })
   const breakdown = useMemo(() => {
-    const max = Math.max(1, ...Object.values(venue.ratingCounts))
+    // Each bar is that star's share of all reviews, on a full-width track.
+    const total = Math.max(1, venue.reviewCount)
     return [5, 4, 3, 2, 1].map((stars) => {
-      const count = venue.ratingCounts[stars]
-      return { stars, count, width: Math.max(2, Math.round((90 * count) / max)), strong: venue.reviewCount > 0 && count / venue.reviewCount >= 0.1 }
+      const count = venue.ratingCounts[stars] ?? 0
+      return { stars, count, percent: Math.round((100 * count) / total) }
     })
   }, [venue.ratingCounts, venue.reviewCount])
   // The venue response carries the newest 20; the reviews API pages through the rest.
@@ -63,14 +64,24 @@ export default function ReviewsSection({ venue, limit, onShowAll }) {
       </h2>
 
       <div className="flex flex-wrap gap-y-6">
-        <div className="flex w-[190px] flex-col gap-2">
-          <p className="text-[12px] text-muted-warm">Overall rating</p>
-          <ul className="flex flex-col gap-[3px]">
+        {/* Half the review grid's width (its two columns are split by gap-x-8, so half minus 1rem). */}
+        <div className="flex w-full flex-col gap-2 sm:w-[calc(50%-1rem)]">
+          <p className="text-[13px] text-muted-warm">Overall rating</p>
+          <ul className="flex flex-col gap-1.5">
             {breakdown.map((row) => (
-              <li key={row.stars} className="flex items-center gap-1 text-[11px] text-muted-warm">
-                <span aria-hidden style={{ width: row.width }} className={`h-1 rounded-[2px] ${row.strong ? 'bg-ink-strong' : 'bg-outline-strong'}`} />
-                {row.stars}
-                <span className="sr-only">stars: {row.count} reviews</span>
+              <li key={row.stars} className="grid grid-cols-[1.5rem_minmax(0,1fr)_2rem] items-center gap-3 text-[13px] text-muted-warm">
+                <span className="tabular-nums">
+                  {row.stars}
+                  <span aria-hidden="true">★</span>
+                  <span className="sr-only"> stars</span>
+                </span>
+                <span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-line">
+                  <span style={{ width: `${row.percent}%` }} className="block h-full rounded-full bg-ink-strong" />
+                </span>
+                <span className="text-right tabular-nums">
+                  {row.count}
+                  <span className="sr-only"> {row.count === 1 ? 'review' : 'reviews'}</span>
+                </span>
               </li>
             ))}
           </ul>

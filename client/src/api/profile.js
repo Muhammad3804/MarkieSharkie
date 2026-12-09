@@ -6,7 +6,7 @@ import { apiFetch } from './http.js'
 //   PATCH /api/me            -> { user }; customer, venue_owner and decorator only (an admin gets 403, srs-alignment #24)
 //   GET   /api/me/searches   -> { data, page, pageSize, total } (customers)
 //   GET   /api/me/bookings   -> { data, page, pageSize, total } (customers)
-// Not on the server yet: changing the password while logged in (only the emailed-code reset exists).
+// Changing the password while logged in reuses the emailed-code reset: changePassword() in api/auth.js.
 
 export async function getProfile() {
   const { user } = await apiFetch('/me')

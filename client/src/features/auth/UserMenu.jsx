@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNotificationState } from '../notifications/store.js'
+import { useWishlistIds } from '../wishlist/wishlist.js'
 import { Link } from 'react-router-dom'
 
 const initials = (name) =>
@@ -20,6 +21,7 @@ export default function UserMenu({ user, onLogout }) {
   // Notifications item (the bell stays mounted, hidden, and keeps the count live).
   const { unreadCount } = useNotificationState()
   const notices = user.role !== 'admin'
+  const savedCount = useWishlistIds().length
   const root = useRef(null)
   const button = useRef(null)
 
@@ -69,6 +71,12 @@ export default function UserMenu({ user, onLogout }) {
             <Link to="/notifications" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
               Notifications
               {unreadCount > 0 && <span className="rounded-full bg-primary px-2 text-[12px] font-semibold tabular-nums text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
+            </Link>
+          )}
+          {notices && (
+            <Link to="/saved" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
+              Saved venues
+              {savedCount > 0 && <span className="rounded-full bg-surface px-2 text-[12px] font-semibold tabular-nums text-ink-strong">{savedCount}</span>}
             </Link>
           )}
           {user.role === 'admin' && (

@@ -82,3 +82,18 @@ describe('test database guard (Part A tooling)', () => {
     expect(sameDatabase('postgres://a@localhost:5432/db', 'postgres://a@localhost:5433/db')).toBe(false)
   })
 })
+
+describe('config/env.js: email provider', () => {
+  it('uses no email without settings, SMTP with SMTP_HOST, and Brevo (HTTPS) when BREVO_API_KEY is set', () => {
+    expect(parseEnv(valid).mail).toMatchObject({ provider: 'none', configured: false })
+    expect(parseEnv({ ...valid, SMTP_HOST: 'smtp.gmail.com' }).mail).toMatchObject({
+      provider: 'smtp',
+      configured: true,
+    })
+    expect(parseEnv({ ...valid, SMTP_HOST: 'smtp.gmail.com', BREVO_API_KEY: 'xkeysib-test' }).mail).toMatchObject({
+      provider: 'brevo',
+      configured: true,
+      brevoApiKey: 'xkeysib-test',
+    })
+  })
+})

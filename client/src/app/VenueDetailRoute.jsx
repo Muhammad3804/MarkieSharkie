@@ -19,6 +19,7 @@ const ListingEditor = lazy(() => import('../pages/owner/ListingEditor.jsx'))
 const OwnerBookings = lazy(() => import('../pages/owner/OwnerBookings.jsx'))
 const OwnerCalendar = lazy(() => import('../pages/owner/OwnerCalendar.jsx'))
 const Notifications = lazy(() => import('../pages/Notifications.jsx'))
+const SavedVenues = lazy(() => import('../pages/SavedVenues.jsx'))
 const Quotations = lazy(() => import('../pages/Quotations.jsx'))
 const CheckIn = lazy(() => import('../pages/CheckIn.jsx'))
 const QuotationDetail = lazy(() => import('../pages/QuotationDetail.jsx'))
@@ -142,6 +143,15 @@ export function OwnerBookingsRoute() {
   return (
     <Suspense fallback={<div aria-busy="true" aria-label="Loading bookings" className="min-h-[60vh]" />}>
       <OwnerBookings />
+    </Suspense>
+  )
+}
+
+// Saved venues (wishlist). Public: the hearts work signed out too, and the list is kept in this browser.
+export function SavedVenuesRoute() {
+  return (
+    <Suspense fallback={<div aria-busy="true" aria-label="Loading saved venues" className="min-h-[60vh]" />}>
+      <SavedVenues />
     </Suspense>
   )
 }

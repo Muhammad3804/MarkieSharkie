@@ -24,14 +24,66 @@ function getTransport() {
   return transport
 }
 
-// Every email goes out from the one sending account (SMTP_USER / MAIL_FROM: password reset codes, bookings,
-// invitations, venue and dispute emails). Replies go to the support inbox (Reply-To).
-const send = (to, message) =>
-  getTransport().sendMail({ from: env.mail.from, replyTo: env.mail.replyTo, to, ...message })
+// "MarkieSharkie <a@b.pk>" -> { name, email }
+function parseAddress(text) {
+  const match = /^\s*(?:"?([^"<]*?)"?\s*)?<([^>]+)>\s*$/.exec(text)
+  return match ? { name: match[1]?.trim() || undefined, email: match[2].trim() } : { email: text.trim() }
+}
 
-// Logs in to the sending account without sending anything (npm run mail:check). -> { user, ok, error? }
+const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
+const BREVO_TIMEOUT_MS = 15_000
+
+// Brevo transactional email over HTTPS (port 443), for hosts that block outbound SMTP (Render's free plan).
+async function sendWithBrevo(to, { subject, text, html }) {
+  const response = await fetch(BREVO_URL, {
+    method: 'POST',
+    headers: { 'api-key': env.mail.brevoApiKey, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: parseAddress(env.mail.from),
+      to: [{ email: to }],
+      replyTo: { email: env.mail.replyTo },
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
+  })
+  if (!response.ok) {
+    // Brevo's error body names the problem (e.g. an unverified sender); never the key.
+    const detail = await response.text().catch(() => '')
+    throw new Error(`Brevo refused the email (${response.status}): ${detail.slice(0, 160)}`)
+  }
+}
+
+// Every email goes out from the one sending account (MAIL_FROM: password reset codes, bookings, invitations, venue
+// and dispute emails), over Brevo's HTTPS API when BREVO_API_KEY is set, else SMTP. Replies go to the support inbox.
+const send = (to, message) =>
+  env.mail.provider === 'brevo'
+    ? sendWithBrevo(to, message)
+    : getTransport().sendMail({ from: env.mail.from, replyTo: env.mail.replyTo, to, ...message })
+
+// Checks the sending account without sending anything (npm run mail:check). -> { user, ok, error? }
 export async function verifyMailAccount() {
-  if (!env.mail.configured) return { user: env.mail.user, ok: false, error: 'SMTP_HOST is not set' }
+  if (!env.mail.configured)
+    return { user: env.mail.user, ok: false, error: 'neither BREVO_API_KEY nor SMTP_HOST is set' }
+  if (env.mail.provider === 'brevo') {
+    const sender = parseAddress(env.mail.from).email
+    try {
+      const response = await fetch('https://api.brevo.com/v3/senders', {
+        headers: { 'api-key': env.mail.brevoApiKey, accept: 'application/json' },
+        signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
+      })
+      if (!response.ok)
+        return { user: sender, ok: false, error: `Brevo answered ${response.status} (check BREVO_API_KEY)` }
+      const { senders = [] } = await response.json()
+      const verified = senders.some((s) => s.email?.toLowerCase() === sender.toLowerCase() && s.active)
+      return verified
+        ? { user: `${sender} (Brevo)`, ok: true }
+        : { user: `${sender} (Brevo)`, ok: false, error: 'MAIL_FROM is not a verified, active sender in Brevo' }
+    } catch (err) {
+      return { user: sender, ok: false, error: String(err.message).slice(0, 160) }
+    }
+  }
   try {
     await getTransport().verify()
     return { user: env.mail.user, ok: true }

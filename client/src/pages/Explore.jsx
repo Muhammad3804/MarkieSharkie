@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import SearchBar from '../features/search/SearchBar.jsx'
 import VenueCard from '../features/venues/VenueCard.jsx'
 import FiltersPanel from '../features/explore/FiltersPanel.jsx'
@@ -14,6 +14,7 @@ import Button from '../components/ui/Button.jsx'
 import searchIcon from '../assets/icons/search.svg'
 import mapIcon from '../assets/icons/venue/map.svg'
 import gridIcon from '../assets/icons/venue/layout-grid.svg'
+import { rememberExplore } from '../features/explore/lastSearch.js'
 
 const VenueMap = lazy(() => import('../features/explore/VenueMap.jsx'))
 const NO_VENUES = []
@@ -46,6 +47,12 @@ export default function Explore() {
   useEffect(() => {
     latest.current = { filters, showMap }
   }, [filters, showMap])
+
+  // Remember this exact search (page included) for the navbar link and the venue page's "Back to results".
+  const { pathname, search } = useLocation()
+  useEffect(() => {
+    rememberExplore(`${pathname}${search}`)
+  }, [pathname, search])
 
   // New results: forget a hovered card that may no longer be on the page (mouseleave never fires for it).
   if (activeFor !== data) {

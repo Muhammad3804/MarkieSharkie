@@ -1052,3 +1052,13 @@ CREATE UNIQUE INDEX venue_reports_one_open_per_reporter ON venue_reports (venue_
   WHERE status IN ('open', 'under_review');
 CREATE INDEX venue_reports_status_idx ON venue_reports (status, created_at);
 CREATE TRIGGER venue_reports_updated_at BEFORE UPDATE ON venue_reports FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- [Design] 022 (srs-alignment #51): saved venues (wishlist) per account, newest first.
+CREATE TABLE saved_venues (
+  user_id  uuid        NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  venue_id uuid        NOT NULL REFERENCES venues(venue_id) ON DELETE CASCADE,
+  saved_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, venue_id)
+);
+CREATE INDEX saved_venues_user_saved_idx ON saved_venues (user_id, saved_at DESC);
+CREATE INDEX saved_venues_venue_idx ON saved_venues (venue_id);

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useVenue } from '../features/venues/useVenue.js'
 import { useCenteredSticky } from '../features/venues/useCenteredSticky.js'
 import Button from '../components/ui/Button.jsx'
@@ -24,6 +24,7 @@ import { todayKey } from '../lib/format.js'
 import { loadBookingDraft } from '../features/booking/draft.js'
 import { useSlotAvailability } from '../features/booking/useSlotAvailability.js'
 import { formatAmount } from '../lib/money.js'
+import { useLastExplore } from '../features/explore/lastSearch.js'
 
 // Venue detail page (Figma frames 44:992 Overview, 65:692 Halls, 71:2 Menu, 73:2 Availability, 69:63 Reviews).
 // One generic page for every venue: the id comes from the URL and the data from the api/ layer.
@@ -63,6 +64,7 @@ function VenueDetailView({ venue }) {
   const [booking, setBooking] = useState(() => initialBooking(venue))
   const updateBooking = useCallback((changes) => setBooking((current) => ({ ...current, ...changes })), [])
   const availability = useSlotAvailability(venue)
+  const lastExplore = useLastExplore()
 
   // Switch tab without dropping other query params; optionally scroll back up to the tab bar.
   const tabsRef = useRef(null)
@@ -98,6 +100,18 @@ function VenueDetailView({ venue }) {
         content={`${venue.name}, ${venue.area}, ${venue.city}. ${venue.highlights}. Up to ${venue.capacity} guests, menus from ${formatAmount(venue.priceFrom, 'Rs')} per guest. Rated ${venue.avgRating.toFixed(2)} from ${venue.reviewCount} reviews.`}
       />
 
+      {/* Back to the Explore search and page this venue was found on (features/explore/lastSearch.js). */}
+      {lastExplore && (
+        <Link
+          to={lastExplore}
+          aria-label="Back to results"
+          className="-mb-4 -ml-2.5 mt-5 grid size-11 place-items-center rounded-full text-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M19 12H5M12 19l-7-7 7-7" />
+          </svg>
+        </Link>
+      )}
       <Gallery venue={venue} />
 
       <div className="grid gap-12 lg:grid-cols-[minmax(0,808px)_416px] lg:justify-between">

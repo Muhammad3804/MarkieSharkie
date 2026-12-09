@@ -21,6 +21,7 @@ http://localhost:5173                     secrets in Render's dashboard ──�
    |---|---|
    | `CLOUDINARY_URL` | the value from step 1 |
    | `SMTP_PASS` | the **App Password** of markiesharkie.admin@gmail.com (Google Account → Security → App passwords) |
+   | `BREVO_API_KEY` | **needed for email on the free plan** (it blocks SMTP ports 25 / 465 / 587, so Gmail SMTP times out). brevo.com → SMTP & API → API keys; verify markiesharkie.admin@gmail.com under Senders. Wins over SMTP when set |
    | `SIGHTENGINE_API_USER`, `SIGHTENGINE_API_SECRET`, `OPENWEATHER_API_KEY` | optional; empty = built-in fakes |
    Everything else (database URL, JWT secret, cookie, email sender) is set by the Blueprint.
 4. **Wait for the first deploy** (a few minutes; migrations run on start). Check
