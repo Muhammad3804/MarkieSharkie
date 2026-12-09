@@ -12,7 +12,7 @@ import { logger } from './lib/logger.js'
 const app = createApp()
 const server = http.createServer(app)
 // Socket.io: live availability (REQ-16, docs/architecture.md "Real-time"), same origin rule as the REST API.
-attachRealtime(server, { corsOrigin: env.clientOrigin, onCustomerGone: releaseHoldsOfCustomer })
+attachRealtime(server, { corsOrigin: env.clientOrigins, onCustomerGone: releaseHoldsOfCustomer })
 
 server.listen(env.port, async () => {
   logger.info({ port: env.port, nodeEnv: env.nodeEnv }, `MarkieSharkie API listening on http://localhost:${env.port}`)

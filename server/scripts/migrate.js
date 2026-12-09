@@ -8,6 +8,7 @@ import path from 'node:path'
 import { runner } from 'node-pg-migrate'
 import { loadDotenv } from '../src/config/dotenv.js'
 import { sameDatabase } from '../src/config/sameDatabase.js'
+import { sslOption } from '../src/db/ssl.js'
 
 export const MIGRATIONS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../migrations')
 
@@ -22,7 +23,7 @@ export function describeDb(url) {
 
 export async function migrateUp(databaseUrl, { log = console.log } = {}) {
   return runner({
-    databaseUrl,
+    databaseUrl: { connectionString: databaseUrl, ssl: sslOption(databaseUrl) },
     dir: MIGRATIONS_DIR,
     direction: 'up',
     migrationsTable: 'pgmigrations',

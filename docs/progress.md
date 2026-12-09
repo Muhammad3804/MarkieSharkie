@@ -565,6 +565,15 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-09: **Render deployment (free plan).** `render.yaml` Blueprint (free web service + free Postgres 16 in
+  Singapore; build `npm ci --omit=dev`, start `npm run migrate && npm start`, health `/api/health`; secrets
+  `sync: false`), `docs/deployment.md` (one-time setup, seeding the hosted DB from a laptop, teammates run only the
+  client). Builds on the in-progress deploy work (Cloudinary storage, several `CLIENT_ORIGIN`s, `COOKIE_SAMESITE=none`
+  with Partitioned cookies + Origin check, seed photos served from client assets, `client/.env.example`). Fixed:
+  `cloudinary` was in package-lock.json but missing from package.json (`npm ci` would fail on Render). Added
+  `src/db/ssl.js` (`DATABASE_SSL`; automatic TLS for Render's external `*.render.com` URL) used by the pool, migrate and
+  db:check; `.env.example` lists `CLOUDINARY_URL`, `COOKIE_SAMESITE`, `DATABASE_SSL`.
+
 - 2026-12-09: **One owner account for every venue.** All 29 venues in the dev database moved to
   demo.owner@markiesharkie.pk (22 moved: 18 from the no-login catalogue account, 4 test listings), its password set
   from a new `SEED_DEMO_PASSWORD` in `.env` (demo customer / decorator use it too). The seed now gives every venue to

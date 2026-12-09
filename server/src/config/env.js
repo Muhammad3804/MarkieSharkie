@@ -18,7 +18,30 @@ const postgresUrl = z
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: int(4000, { max: 65535 }),
-  CLIENT_ORIGIN: z.url({ error: 'must be the frontend URL, e.g. http://localhost:5173' }),
+  // The frontend address(es). Several, comma-separated, when the API is shared (e.g. deployed on Render with each
+  // teammate running the frontend locally): the first is used in email links, all of them may call the API.
+  CLIENT_ORIGIN: z
+    .string()
+    .trim()
+    .transform((v) =>
+      v
+        .split(',')
+        .map((o) => o.trim().replace(/\/$/, ''))
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.url({ error: 'must be the frontend URL, e.g. http://localhost:5173' })).min(1)),
+  // The refresh cookie's SameSite. 'strict' (default) when the frontend and API share a site (localhost);
+  // 'none' when the API is on another site (Render) than the frontend (localhost): then it's also Secure + Partitioned.
+  COOKIE_SAMESITE: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['strict', 'lax', 'none']).default('strict')),
+  // File storage: empty = the local uploads folder; cloudinary://<key>:<secret>@<cloud> = Cloudinary (deployed).
+  CLOUDINARY_URL: z
+    .string()
+    .trim()
+    .default('')
+    .refine(
+      (v) => v === '' || /^cloudinary:\/\/[^:]+:[^@]+@[\w-]+$/.test(v),
+      'must look like cloudinary://key:secret@cloud',
+    ),
   DATABASE_URL: postgresUrl,
   TEST_DATABASE_URL: postgresUrl.optional(),
   JWT_ACCESS_SECRET: z
@@ -116,7 +139,10 @@ export function parseEnv(raw) {
     isProduction: e.NODE_ENV === 'production',
     isTest,
     port: e.PORT,
-    clientOrigin: e.CLIENT_ORIGIN.replace(/\/$/, ''),
+    clientOrigin: e.CLIENT_ORIGIN[0],
+    clientOrigins: e.CLIENT_ORIGIN,
+    cookieSameSite: e.COOKIE_SAMESITE,
+    cloudinaryUrl: isTest ? '' : e.CLOUDINARY_URL, // tests always use local (temp) storage
     databaseUrl: isTest ? e.TEST_DATABASE_URL : e.DATABASE_URL,
     trustProxy: parseTrustProxy(e.TRUST_PROXY),
     logLevel: e.LOG_LEVEL,

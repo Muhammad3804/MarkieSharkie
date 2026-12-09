@@ -2,6 +2,7 @@
 import pg from 'pg'
 import { loadDotenv } from '../src/config/dotenv.js'
 import { describeDb } from './migrate.js'
+import { sslOption } from '../src/db/ssl.js'
 
 loadDotenv()
 const url = process.env.DATABASE_URL
@@ -10,7 +11,7 @@ if (!url) {
   process.exit(1)
 }
 
-const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: 5000 })
+const client = new pg.Client({ connectionString: url, ssl: sslOption(url), connectionTimeoutMillis: 5000 })
 try {
   await client.connect()
   const { rows } = await client.query(

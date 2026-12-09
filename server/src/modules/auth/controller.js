@@ -4,12 +4,20 @@ import * as service from './service.js'
 
 // Thin: read the request, call one service, shape the response (docs/architecture.md "Layers").
 
-const baseCookieOptions = () => ({
-  httpOnly: true,
-  secure: env.isProduction,
-  sameSite: 'strict',
-  path: REFRESH_COOKIE_PATH,
-})
+// SameSite comes from COOKIE_SAMESITE: 'strict' when the frontend and the API share a site (local development),
+// 'none' when the API is deployed on another site than the frontend (Render API + frontend on localhost). 'none'
+// requires Secure, and is Partitioned (CHIPS): the cookie is kept only for that frontend's site. The cookie stays
+// httpOnly and limited to /api/auth; refresh / logout also check the request's Origin (app.js).
+const baseCookieOptions = () => {
+  const crossSite = env.cookieSameSite === 'none'
+  return {
+    httpOnly: true,
+    secure: env.isProduction || crossSite,
+    sameSite: env.cookieSameSite,
+    path: REFRESH_COOKIE_PATH,
+    ...(crossSite ? { partitioned: true } : {}),
+  }
+}
 
 function setRefreshCookie(res, token, expiresAt) {
   res.cookie(REFRESH_COOKIE, token, { ...baseCookieOptions(), expires: new Date(expiresAt) })
