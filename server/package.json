@@ -17,6 +17,7 @@
     "create-admin": "node scripts/createAdmin.js",
     "seed:admin": "node scripts/seedAdmin.js",
     "seed": "node scripts/seed.js",
+    "demo:owner": "node scripts/demoOwner.js",
     "weather:check": "node scripts/weatherCheck.js",
     "mail:check": "node scripts/mailCheck.js",
     "test": "vitest run",
