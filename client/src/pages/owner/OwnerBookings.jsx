@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import Select from '../../components/ui/Select.jsx'
 import { cancelOfflineBooking, confirmBooking, listOwnerBookings, rejectBooking } from '../../api/bookings.js'
 import { listMyListings } from '../../api/owner.js'
 import { openDisputesByBooking } from '../../api/disputes.js'
@@ -139,17 +140,10 @@ function Inbox() {
           ))}
         </nav>
         {venues.length > 1 && (
-          <label className="flex min-w-0 items-center gap-2 text-[14px] text-ink-strong">
-            Venue
-            <select value={venueId} onChange={(e) => set({ venue: e.target.value })} className="h-11 min-w-0 max-w-[220px] cursor-pointer rounded-xl border border-outline-strong bg-white px-3 text-[14px] focus-visible:outline-2 focus-visible:outline-primary">
-              <option value="">All venues</option>
-              {venues.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex min-w-0 items-center gap-2 text-[14px] text-ink-strong">
+            <span aria-hidden="true">Venue</span>
+            <Select aria-label="Venue" value={venueId} onChange={(e) => set({ venue: e.target.value })} options={[{ value: '', label: 'All venues' }, ...venues.map((v) => ({ value: v.id, label: v.name }))]} className="h-11 min-w-0 max-w-[220px] rounded-xl border border-outline-strong bg-white px-3 text-[14px] hover:border-ink-strong focus-visible:outline-2 focus-visible:outline-primary" />
+          </div>
         )}
       </div>
 

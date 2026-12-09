@@ -9,6 +9,7 @@ import { priceBreakdown } from '../../features/booking/pricing.js'
 import { startHold } from '../../features/booking/hold.js'
 import { loadBookingDraft, newBookingDraft, saveBookingDraft } from '../../features/booking/draft.js'
 import DatePickerPopover from './DatePickerPopover.jsx'
+import Select from '../ui/Select.jsx'
 import usersIcon from '../../assets/icons/venue/users.svg'
 import calendarDaysIcon from '../../assets/icons/venue/calendar-days.svg'
 import clockIcon from '../../assets/icons/venue/clock.svg'
@@ -20,25 +21,28 @@ import ReportListingDialog from './ReportListingDialog.jsx'
 import { useRequireAuth } from '../../features/auth/authContext.js'
 
 const fieldBox =
-  'relative flex items-center justify-between px-3.5 py-2.5 focus-within:bg-surface has-[select:focus-visible]:outline-2 has-[select:focus-visible]:-outline-offset-2 has-[select:focus-visible]:outline-primary'
+  'relative flex items-center justify-between px-3.5 py-2.5 hover:bg-surface focus-within:bg-surface'
 const fieldLabel = 'text-[10px] font-bold uppercase text-muted-warm'
 const fieldValue = 'text-[13px] font-medium text-ink-strong'
 
-// A native <select> stretched over the styled field, so it stays keyboard and screen-reader friendly.
-function SelectField({ id, label, value, display, onChange, options, icon = chevronDownIcon }) {
+// Hall / Start time / Menu: the shared Select, laid out as a label-over-value field box.
+function SelectField({ id, label, value, display, onChange, options, icon = chevronDownIcon, className = '' }) {
   return (
-    <div className={fieldBox}>
-      <div className="flex min-w-0 flex-col gap-1">
-        <label htmlFor={id} className={fieldLabel}>{label}</label>
-        <span aria-hidden className={`${fieldValue} truncate`}>{display}</span>
-      </div>
-      <img src={icon} alt="" width="17" height="17" className="shrink-0" />
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className="absolute inset-0 cursor-pointer opacity-0">
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
-        ))}
-      </select>
-    </div>
+    <Select
+      id={id}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      options={options}
+      aria-labelledby={`${id}-label`}
+      className={`${fieldBox} w-full ${className} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary`}
+      renderValue={() => (
+        <span className="flex min-w-0 flex-col gap-1">
+          <span id={`${id}-label`} className={fieldLabel}>{label}</span>
+          <span className={`${fieldValue} truncate`}>{display}</span>
+        </span>
+      )}
+      icon={<img src={icon} alt="" width="17" height="17" className="shrink-0" />}
+    />
   )
 }
 
@@ -203,6 +207,7 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
             <SelectField
               id="booking-slot"
               label="Start time"
+              className="rounded-tr-[12px]"
               value={booking.slot}
               display={taken(slotState(hall.hallId, booking.slot)) ? `${slot.label} · ${SLOT_STATUS_LABELS[slotState(hall.hallId, booking.slot)]}` : slot.label}
               icon={clockIcon}
@@ -261,7 +266,7 @@ export default function BookingSidebar({ venue, booking, onChange, availability 
               {guestError ?? `${MIN_GUESTS} to ${hall.capacity.toLocaleString('en-US')} guests in ${hall.name}`}
             </p>
           </div>
-          <SelectField id="booking-menu" label="Menu" value={menu.menuId} display={`${menu.name} · ${formatPaisa(toPaisa(menu.pricePerHead), 'Rs.')} per guest`} onChange={(value) => onChange({ menuId: value })} options={venue.menuPackages.map((m) => ({ value: m.menuId, label: `${m.name} (${formatPaisa(toPaisa(m.pricePerHead), 'Rs.')} per guest)` }))} />
+          <SelectField id="booking-menu" label="Menu" className="rounded-b-[12px]" value={menu.menuId} display={`${menu.name} · ${formatPaisa(toPaisa(menu.pricePerHead), 'Rs.')} per guest`} onChange={(value) => onChange({ menuId: value })} options={venue.menuPackages.map((m) => ({ value: m.menuId, label: `${m.name} (${formatPaisa(toPaisa(m.pricePerHead), 'Rs.')} per guest)` }))} />
         </div>
 
         <p className="flex items-center gap-2 text-[12px] text-muted-warm">

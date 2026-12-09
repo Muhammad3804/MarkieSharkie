@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AdminIcon from './icons.jsx'
+import Select from '../../components/ui/Select.jsx'
+import DatePicker from '../../components/ui/DatePicker.jsx'
 import { focusRing as focus } from './styles.js'
 import { STATUS_LABELS } from './format.js'
 
@@ -232,12 +234,7 @@ export function SelectField({ label, value, onChange, options, className = '', h
     <div className={className}>
       <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1 block text-[12px] font-semibold text-muted-warm'}>{label}</label>
       <div className="relative">
-        <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={`${inputBase} cursor-pointer appearance-none pr-8 pl-3`}>
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
-        <AdminIcon name="chevron-down" className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-warm" />
+        <Select id={id} value={value} onChange={(event) => onChange(event.target.value)} options={options} className={`${inputBase} px-3`} />
       </div>
     </div>
   )
@@ -248,7 +245,7 @@ export function DateField({ label, value, onChange, min, max, className = '' }) 
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1 block text-[12px] font-semibold text-muted-warm">{label}</label>
-      <input id={id} type="date" value={value} min={min} max={max} onChange={(event) => onChange(event.target.value)} className={`${inputBase} px-3`} />
+      <DatePicker id={id} value={value} min={min} max={max} onChange={(event) => onChange(event.target.value)} placeholder="Any date" className={`${inputBase} px-3`} />
     </div>
   )
 }

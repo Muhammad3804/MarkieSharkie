@@ -55,7 +55,7 @@ export default function UserMenu({ user, onLogout }) {
         aria-expanded={open}
         aria-controls="user-menu"
         onClick={() => setOpen((value) => !value)}
-        className="relative grid size-[50px] shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-[17px] font-semibold text-white shadow-chip ring-2 ring-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className={`relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-[15px] font-semibold text-white ring-2 transition-[background-color,box-shadow] duration-150 hover:bg-primary/90 hover:shadow-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${open ? 'shadow-chip ring-rose' : 'ring-white'}`}
       >
         <span aria-hidden="true">{initials(user.name)}</span>
         {notices && unreadCount > 0 && <span aria-hidden="true" className="absolute right-0 top-0 size-3.5 rounded-full bg-gold ring-2 ring-white min-[400px]:hidden" />}

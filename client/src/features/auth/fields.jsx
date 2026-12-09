@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { passwordStrength } from '../../lib/accountRules.js'
+import Select from '../../components/ui/Select.jsx'
 
 // Form controls for the login modal. Every control has a visible label; an error sits under its field and is
 // linked with aria-describedby (`${id}-error`), so the modal can focus the first invalid field by id.
@@ -52,17 +53,15 @@ export function SelectField({ id, label, error, options, placeholder, className 
         {label}
       </label>
       <div className="relative">
-        <select id={id} aria-invalid={error ? true : undefined} aria-describedby={error ? `${id}-error` : undefined} className={`${inputClass} cursor-pointer appearance-none pr-10`} {...props}>
-          <option value="">{placeholder}</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>
-        <svg aria-hidden="true" viewBox="0 0 16 16" className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-muted-warm" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m4 6 4 4 4-4" />
-        </svg>
+        <Select
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
+          placeholder={placeholder}
+          options={[{ value: '', label: placeholder }, ...options.map((option) => ({ value: option, label: option }))]}
+          className={inputClass}
+          {...props}
+        />
       </div>
       <FieldError id={`${id}-error`}>{error}</FieldError>
     </div>

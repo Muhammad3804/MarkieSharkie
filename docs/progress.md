@@ -3,7 +3,7 @@
 Read this at the start of every session. Update it at the end of every task (changelog entry, plus Current state,
 Decisions and TODO if they changed) and commit it with the code.
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Current state
 
@@ -570,6 +570,30 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   `useAuth` / `useRequireAuth` so the real auth can replace `api/auth.js`
 
 ## Changelog (newest first)
+
+- 2026-12-10: **Booking flow add-on cards fit their card.** Step 3 ("Add sound or a screen"): the quantity control's
+  wrapper was a fixed 180px, narrower than the Quantity label plus − / + buttons, so the + button spilled past the
+  card's right edge. The text column now flexes and wraps, the control keeps its natural width beside it from `sm`,
+  and below `sm` it sits on its own full-width row under a divider. Quantity logic and pricing unchanged.
+
+- 2026-12-10: **One Select and one DatePicker.** New `components/ui/Select.jsx` (select-only combobox) and
+  `components/ui/DatePicker.jsx` (month grid), sharing `popover.js` (top-layer panel, placement, motion) and
+  `fieldParts.jsx`. They replace every native `<select>`, `<input type="date">` and the Location datalist:
+  landing / Explore search bar, Explore sort and event-type filter, venue booking panel (Hall, Start time, Menu),
+  booking flow menu, host wizard / listing editor city, auth + profile city fields, admin filters (Approvals,
+  Venues, Users, Reports, Audit log) and the change-role dialog, owner bookings / calendar venue pickers, offline
+  booking, record payment (method + date), request quote, quotation "Valid until", invitation "Reply by". Same
+  value / onChange contract (onChange gets `{ target: { value, name } }`), so no handler changed. The venue page
+  Event date keeps its availability calendar (now with the same open animation). Location is now a pick list of
+  our cities ("Any city" first) instead of free text with suggestions. Docs: ui-and-dashboards.md conventions.
+
+- 2026-12-10: **Search placeholder.** The Location field of the search bar (`SearchBar.jsx`) now says
+  "Select city" instead of "Where are you celebrating?". Text only; search behaviour unchanged.
+
+- 2026-12-09: **Ponytail skills installed.** Copied the six skill folders (`ponytail`, `ponytail-audit`,
+  `ponytail-debt`, `ponytail-gain`, `ponytail-help`, `ponytail-review`) from github.com/DietrichGebert/ponytail
+  `skills/` into `.claude/skills/`. CLAUDE.md now says to use the ponytail skill when writing or changing code.
+  The CLAUDE.md precedence rule still applies: where a skill conflicts with CLAUDE.md or `docs/`, those win.
 
 - 2026-12-09: **Email through the Gmail API (HTTPS).** Render's free plan blocks outbound SMTP; next to the Brevo
   option added by the team, the mailer can now send through the Gmail API as the Gmail account in `MAIL_FROM`

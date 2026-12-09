@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { QuotationError, requestQuotation } from '../../api/quotations.js'
+import Select from '../../components/ui/Select.jsx'
 import { EVENT_TYPES } from '../host/options.js'
 import { slotPreset } from '../../lib/booking.js'
 import { formatEventDate } from '../../lib/format.js'
@@ -116,7 +117,7 @@ export default function RequestQuoteDialog({ venue, request, onClose, onSent }) 
             <label htmlFor={`${id}-event`} className="text-[14px] font-semibold text-ink-strong">
               Type of event
             </label>
-            <select
+            <Select
               id={`${id}-event`}
               value={eventType}
               onChange={(e) => {
@@ -125,17 +126,10 @@ export default function RequestQuoteDialog({ venue, request, onClose, onSent }) 
               }}
               aria-invalid={Boolean(errors.eventType) || undefined}
               aria-describedby={`${id}-event-note`}
-              className="h-11 cursor-pointer rounded-xl border border-outline-strong bg-white px-3 text-[16px] text-ink-strong focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30 aria-invalid:border-danger"
-            >
-              <option value="" disabled>
-                Choose one
-              </option>
-              {events.map((e) => (
-                <option key={e.value} value={e.value}>
-                  {e.label}
-                </option>
-              ))}
-            </select>
+              placeholder="Choose one"
+              options={events.map((e) => ({ value: e.value, label: e.label }))}
+              className="h-11 rounded-xl border border-outline-strong bg-white px-3 text-[16px] text-ink-strong focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-primary/30 aria-invalid:border-danger"
+            />
             <p id={`${id}-event-note`} role={errors.eventType ? 'alert' : undefined} className="text-[13px] text-danger empty:hidden">
               {errors.eventType || errors.guestCount || errors.menuPackageId || ''}
             </p>

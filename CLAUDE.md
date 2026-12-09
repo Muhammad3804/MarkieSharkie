@@ -128,6 +128,7 @@ The REST API is documented in `server/openapi.yaml` (a test fails if a mounted r
 
 ## Working style the team wants
 
+- Use the ponytail skill when writing or changing code.
 - Casual, direct, concise. Tables over walls of text.
 - Push back honestly if a request is a bad idea or conflicts with the SRS.
 - Build real working code, not placeholders. If something is stubbed (e.g. an external API without a key), say so clearly and make it swappable.

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import Select from '../components/ui/Select.jsx'
 import SearchBar from '../features/search/SearchBar.jsx'
 import VenueCard from '../features/venues/VenueCard.jsx'
 import FiltersPanel from '../features/explore/FiltersPanel.jsx'
@@ -216,21 +217,13 @@ export default function Explore() {
                   </span>
                 )}
               </button>
-              <label className="relative">
-                <span className="sr-only">Sort by</span>
-                <select
-                  value={filters.sort}
-                  onChange={(event) => update({ sort: event.target.value })}
-                  className={`${toolButton} appearance-none pr-9`}
-                >
-                  {SORTS.map((sort) => (
-                    <option key={sort.value} value={sort.value}>{sort.label}</option>
-                  ))}
-                </select>
-                <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 fill-none stroke-ink-strong" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="m3 4.5 3 3 3-3" />
-                </svg>
-              </label>
+              <Select
+                aria-label="Sort by"
+                value={filters.sort}
+                onChange={(event) => update({ sort: event.target.value })}
+                options={SORTS}
+                className={toolButton}
+              />
               <Button
                 variant="outline"
                 onClick={toggleMap}

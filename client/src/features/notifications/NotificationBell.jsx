@@ -78,7 +78,7 @@ export default function NotificationBell() {
         aria-expanded={open}
         aria-controls="notification-panel"
         onClick={() => setOpen((v) => !v)}
-        className="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-ink-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="relative grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-ink-strong transition-colors duration-150 hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8Zm4 12a2 2 0 0 0 4 0" />

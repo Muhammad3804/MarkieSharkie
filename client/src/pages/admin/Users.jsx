@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { CURRENT_ADMIN, changeUserRole, getUser, listUsers, setUserState } from '../../api/admin.js'
+import Select from '../../components/ui/Select.jsx'
 import { ApiError } from '../../api/http.js'
 import { useAdminData, useUrlState, useHref } from '../../features/admin/hooks.js'
 import ConfirmDialog from '../../features/admin/ConfirmDialog.jsx'
@@ -377,11 +378,7 @@ function RoleDialog({ user, onClose }) {
           {field(
             'role',
             'New role',
-            <select {...attrs('role')} className={`${input} h-10 cursor-pointer`}>
-              {ROLE_CHOICES.filter((r) => r !== user.role).map((r) => (
-                <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-              ))}
-            </select>,
+            <Select {...attrs('role')} options={ROLE_CHOICES.filter((r) => r !== user.role).map((r) => ({ value: r, label: ROLE_LABELS[r] }))} className={`${input} h-10`} />,
           )}
           {needsBusiness && field('businessName', 'Business name', <input {...attrs('businessName')} maxLength={120} className={`${input} h-10`} />)}
           {form.role === 'venue_owner' && field('contactNumber', 'Business phone (optional)', <input {...attrs('contactNumber')} inputMode="tel" placeholder="03XX-XXXXXXX" className={`${input} h-10`} />, 'Leave empty to use their mobile number.')}

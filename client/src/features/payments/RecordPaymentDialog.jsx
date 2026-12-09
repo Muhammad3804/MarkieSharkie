@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { METHOD, PAYMENT_METHODS, PaymentError, recordPayment } from '../../api/payments.js'
+import Select from '../../components/ui/Select.jsx'
+import DatePicker from '../../components/ui/DatePicker.jsx'
 import { bookingReference } from '../../lib/booking.js'
 import { formatEventDate, todayKey } from '../../lib/format.js'
 import { formatAmount, formatPaisa, paisaToAmount, toPaisa } from '../../lib/money.js'
@@ -186,20 +188,14 @@ export default function RecordPaymentDialog({ booking, onClose, onSaved }) {
               <label htmlFor={`${id}-method`} className="text-[14px] font-semibold text-ink-strong">
                 Paid by
               </label>
-              <select {...field('method')} value={form.method} onChange={(e) => set({ method: e.target.value, reference: form.reference })} className={`${input} cursor-pointer`}>
-                {PAYMENT_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
+              <Select {...field('method')} value={form.method} onChange={(e) => set({ method: e.target.value, reference: form.reference })} options={PAYMENT_METHODS.map((m) => ({ value: m.value, label: m.label }))} className={input} />
               {note('method')}
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-paidOn`} className="text-[14px] font-semibold text-ink-strong">
                 Date paid
               </label>
-              <input {...field('paidOn')} type="date" max={today} value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} className={input} />
+              <DatePicker {...field('paidOn')} max={today} required value={form.paidOn} onChange={(e) => set({ paidOn: e.target.value })} className={input} />
               {note('paidOn')}
             </div>
           </div>
