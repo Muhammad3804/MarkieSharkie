@@ -73,8 +73,10 @@ const schema = z.object({
   PUBLIC_API_ORIGIN: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
   MAIL_FROM: z.preprocess(
     (v) => (v === '' ? undefined : v),
-    z.string().trim().default('MarkieSharkie <markiesharkie.support@gmail.com>'),
+    z.string().trim().default('MarkieSharkie <markiesharkie.admin@gmail.com>'),
   ),
+  // The help inbox: users' replies to our emails go here (Reply-To). It never sends anything itself.
+  SUPPORT_EMAIL: z.preprocess((v) => (v === '' ? undefined : v), z.email().default('markiesharkie.support@gmail.com')),
 })
 
 function parseTrustProxy(value) {
@@ -150,6 +152,7 @@ export function parseEnv(raw) {
       user: e.SMTP_USER,
       pass: e.SMTP_PASS,
       from: e.MAIL_FROM,
+      replyTo: e.SUPPORT_EMAIL,
       configured: e.SMTP_HOST !== '',
     }),
   })

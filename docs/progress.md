@@ -565,6 +565,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-09: **Email accounts.** Every automatic email (password reset codes, bookings, invitations, venue and
+  dispute emails) is sent from the admin account (`SMTP_*` / `MAIL_FROM` = markiesharkie.admin@gmail.com); the
+  support inbox (`SUPPORT_EMAIL`, default markiesharkie.support@gmail.com) is only shown to users for help and set as
+  Reply-To on every email; it never sends. `npm run mail:check` logs in to the sending account without sending.
+
 - 2026-12-08: **Front-end sweep (team report: search button, filters clearing).** Root cause of the report: the
   teammate's database had no venues (seed hadn't landed), so every search showed 0. Fixed / added on the way:
   search bar: "Any event" instead of the misleading "Wedding, Reception" placeholder, city suggestions, date can't

@@ -24,6 +24,23 @@ function getTransport() {
   return transport
 }
 
+// Every email goes out from the one sending account (SMTP_USER / MAIL_FROM: password reset codes, bookings,
+// invitations, venue and dispute emails). Replies go to the support inbox (Reply-To).
+const send = (to, message) =>
+  getTransport().sendMail({ from: env.mail.from, replyTo: env.mail.replyTo, to, ...message })
+
+// Logs in to the sending account without sending anything (npm run mail:check). -> { user, ok, error? }
+export async function verifyMailAccount() {
+  if (!env.mail.configured) return { user: env.mail.user, ok: false, error: 'SMTP_HOST is not set' }
+  try {
+    await getTransport().verify()
+    return { user: env.mail.user, ok: true }
+  } catch (err) {
+    // nodemailer's message names the problem (e.g. "Invalid login: 535 ..."), never the password.
+    return { user: env.mail.user, ok: false, error: String(err.message).slice(0, 160) }
+  }
+}
+
 const escapeHtml = (text) =>
   String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 
@@ -76,7 +93,7 @@ export async function sendPasswordResetCode({ to, name, code, minutes }) {
     }
     throw new Error('SMTP is not configured (set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM)')
   }
-  await getTransport().sendMail({ from: env.mail.from, to, ...message })
+  await send(to, message)
   return { delivered: true }
 }
 
@@ -131,7 +148,7 @@ export async function sendInvitationEmail({ to, ...fields }) {
     return { delivered: false }
   }
   if (!env.mail.configured) throw new Error('Email isn’t set up on this server. Copy the link and share it yourself.')
-  await getTransport().sendMail({ from: env.mail.from, to, ...message })
+  await send(to, message)
   return { delivered: true }
 }
 
@@ -413,7 +430,7 @@ export async function sendBookingEmail({ to, kind, audience, ...fields }) {
     }
     throw new Error('SMTP is not configured')
   }
-  await getTransport().sendMail({ from: env.mail.from, to, ...message })
+  await send(to, message)
   return { delivered: true }
 }
 
@@ -493,7 +510,7 @@ export async function sendDisputeDecisionEmail({ to, ...fields }) {
     }
     throw new Error('SMTP is not configured')
   }
-  await getTransport().sendMail({ from: env.mail.from, to, ...message })
+  await send(to, message)
   return { delivered: true }
 }
 
@@ -572,6 +589,6 @@ export async function sendVenueEmail({ to, kind, ...fields }) {
     }
     throw new Error('SMTP is not configured')
   }
-  await getTransport().sendMail({ from: env.mail.from, to, ...message })
+  await send(to, message)
   return { delivered: true }
 }
