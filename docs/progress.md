@@ -565,6 +565,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-09: **One owner account for every venue.** All 29 venues in the dev database moved to
+  demo.owner@markiesharkie.pk (22 moved: 18 from the no-login catalogue account, 4 test listings), its password set
+  from a new `SEED_DEMO_PASSWORD` in `.env` (demo customer / decorator use it too). The seed now gives every venue to
+  the demo owner when `SEED_DEMO_PASSWORD` is set (else the catalogue account), so teammates' fresh databases match.
+
 - 2026-12-09: **Email accounts.** Every automatic email (password reset codes, bookings, invitations, venue and
   dispute emails) is sent from the admin account (`SMTP_*` / `MAIL_FROM` = markiesharkie.admin@gmail.com); the
   support inbox (`SUPPORT_EMAIL`, default markiesharkie.support@gmail.com) is only shown to users for help and set as

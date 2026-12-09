@@ -726,12 +726,11 @@ export async function seedDatabase(
     reviewerIds.set(name, result.id);
   }
 
-  // Venues. The demo owner (if seeded) owns two live venues and the five the admin has to deal with, so their
-  // "My venues" list shows every status; the rest belong to the catalogue owner.
+  // Venues. The demo owner (if seeded: SEED_DEMO_PASSWORD set) owns every venue, so one login can confirm any
+  // booking and see every listing status; without the demo owner they belong to the catalogue owner (no login).
   for (const entry of picked) {
     const venueId = seedId(`venue:${entry.venue.id}`);
-    const demoOwned =
-      ids.owner && (entry.index < 2 || entry.status !== "approved");
+    const demoOwned = Boolean(ids.owner);
     const live = entry.status === "approved" || entry.status === "suspended";
     const ratings = live
       ? reviewPlan(entry).map(({ review }) => review.rating)
