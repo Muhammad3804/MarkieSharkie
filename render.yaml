@@ -63,6 +63,10 @@ services:
         value: markiesharkie.admin@gmail.com
       - key: SMTP_PASS
         sync: false
+      # Render's free plan blocks outbound SMTP (ports 25 / 465 / 587), so Gmail SMTP times out there. Brevo's HTTPS
+      # API is used instead when this is set (free: 300 emails a day); MAIL_FROM must be a verified sender in Brevo.
+      - key: BREVO_API_KEY
+        sync: false
       - key: MAIL_FROM
         value: MarkieSharkie <markiesharkie.admin@gmail.com>
       - key: SUPPORT_EMAIL

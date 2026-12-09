@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom'
 import badgeCheckIcon from '../../assets/icons/venue/badge-check.svg'
 import mapPinIcon from '../../assets/icons/venue/map-pin.svg'
 import shareIcon from '../../assets/icons/venue/share.svg'
-import heartIcon from '../../assets/icons/venue/heart.svg'
 import layoutGridIcon from '../../assets/icons/venue/layout-grid.svg'
+import { toggleWishlist, useIsWishlisted } from '../../features/wishlist/wishlist.js'
 
 const pillButton =
   'flex h-[42px] items-center justify-center gap-2 rounded-full border border-line bg-white px-3.5 text-[15px] font-medium text-ink-strong hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
@@ -14,7 +14,8 @@ const photoImg = 'size-full bg-surface object-cover transition-opacity duration-
 // Title, actions and photo mosaic (Figma 44:1015). Every photo opens the gallery page scrolled to that photo.
 // The first image is the hero: eager + high fetch priority.
 export default function Gallery({ venue }) {
-  const [saved, setSaved] = useState(false)
+  // Same saved list as the hearts on the venue cards and the /saved page.
+  const saved = useIsWishlisted(venue.id)
   const [shareNote, setShareNote] = useState('')
   const [hero, ...rest] = venue.heroImages
   const columns = [rest.slice(0, 2), rest.slice(2, 4)]
@@ -60,9 +61,21 @@ export default function Gallery({ venue }) {
             <img src={shareIcon} alt="" width="18" height="18" />
             Share
           </button>
-          <button type="button" aria-pressed={saved} onClick={() => setSaved((value) => !value)} className={`${pillButton} aria-pressed:border-primary aria-pressed:text-primary`}>
-            <img src={heartIcon} alt="" width="18" height="18" />
-            Save
+          <button
+            type="button"
+            aria-pressed={saved}
+            onClick={() => toggleWishlist(venue.id)}
+            className={`${pillButton} aria-pressed:border-primary aria-pressed:bg-primary/5 aria-pressed:text-primary`}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className={saved ? 'fill-primary stroke-primary' : 'fill-transparent stroke-current'}>
+              <path
+                d="M1.5 7.13a4.13 4.13 0 0 1 7.19-2.76.42.42 0 0 0 .62 0 4.13 4.13 0 0 1 7.19 2.76c0 1.71-1.12 3-2.25 4.12l-4.12 3.99a1.5 1.5 0 0 1-2.25.01L3.75 11.25C2.62 10.13 1.5 8.85 1.5 7.13Z"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {saved ? 'Saved' : 'Save'}
           </button>
           <span role="status" className="text-[13px] text-muted-warm">{shareNote}</span>
         </div>

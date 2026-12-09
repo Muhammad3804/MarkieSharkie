@@ -69,6 +69,9 @@ const schema = z.object({
   SMTP_PORT: z.preprocess((v) => (v === '' ? undefined : v), int(587, { max: 65535 })),
   SMTP_USER: z.string().trim().default(''),
   SMTP_PASS: z.string().default(''),
+  // Email over HTTPS instead of SMTP (Brevo transactional API). Set it where outbound SMTP is blocked, e.g. Render's
+  // free plan (ports 25 / 465 / 587). When set it wins over SMTP; MAIL_FROM must be a sender verified in Brevo.
+  BREVO_API_KEY: z.string().trim().default(''),
   // REQ-9 AI image detection (integrations/imageDetection.js). No user/secret = the fake detector (dev and tests).
   IMAGE_DETECTION_PROVIDER: z.preprocess(
     (v) => (v === '' ? undefined : v),
@@ -179,7 +182,9 @@ export function parseEnv(raw) {
       pass: e.SMTP_PASS,
       from: e.MAIL_FROM,
       replyTo: e.SUPPORT_EMAIL,
-      configured: e.SMTP_HOST !== '',
+      brevoApiKey: e.BREVO_API_KEY,
+      provider: e.BREVO_API_KEY ? 'brevo' : e.SMTP_HOST ? 'smtp' : 'none',
+      configured: e.BREVO_API_KEY !== '' || e.SMTP_HOST !== '',
     }),
   })
 }

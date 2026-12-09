@@ -3,7 +3,7 @@ import AuthProvider from '../features/auth/AuthProvider.jsx'
 import RequireAuth from '../features/auth/RequireAuth.jsx'
 import RequireRole from '../features/auth/RequireRole.jsx'
 import PublicLayout from './layouts/PublicLayout.jsx'
-import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, CheckInRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, QuotationsRoute, QuotationDetailRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
+import VenueDetailRoute, { AboutRoute, BookingFlowRoute, ExploreRoute, GuestInvitationRoute, CheckInRoute, InvitationBuilderRoute, InvitationGuestsRoute, MyBookingsRoute, DisputesRoute, DisputeDetailRoute, ProfileRoute, MyListingsRoute, ListingEditorRoute, OwnerBookingsRoute, OwnerCalendarRoute, NotificationsRoute, SavedVenuesRoute, QuotationsRoute, QuotationDetailRoute, HostIntroRoute, HostSubmittedRoute, HostWizardRoute, VenuePhotosRoute } from './VenueDetailRoute.jsx'
 import Landing from '../pages/Landing.jsx'
 import SearchRedirect from './SearchRedirect.jsx'
 import HostResumeRedirect from './HostResumeRedirect.jsx'
@@ -37,6 +37,7 @@ export const router = createBrowserRouter([
           { path: '/about', element: <AboutRoute /> },
           { path: '/venues/:id', element: <VenueDetailRoute /> },
           { path: '/venues/:id/photos', element: <VenuePhotosRoute /> },
+          { path: '/saved', element: <SavedVenuesRoute /> },
           { path: '/host', element: <HostIntroRoute /> },
           { path: '/host/submitted', element: <HostSubmittedRoute /> },
           // EUC-03 Manage Profile, every role (admins read-only).

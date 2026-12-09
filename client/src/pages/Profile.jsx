@@ -6,6 +6,7 @@ import Button from '../components/ui/Button.jsx'
 import { ToastProvider } from '../features/admin/toast.jsx'
 import { useToast } from '../features/admin/toastContext.js'
 import { AuthField, FieldError, SelectField } from '../features/auth/fields.jsx'
+import ChangePassword from '../features/profile/ChangePassword.jsx'
 import StatusBadge from '../features/booking/StatusBadge.jsx'
 import { CITIES, EVENT_TYPES } from '../features/host/options.js'
 import { BIO_MAX, bioError, budgetError, businessNameError, cityError, guestCountError, nameError, phoneError } from '../features/profile/rules.js'
@@ -65,7 +66,7 @@ function ProfilePage() {
         <>
           <AccountSummary user={user} />
           {user.role === 'admin' ? <AdminDetails user={user} /> : <ProfileForm user={user} onSaved={(next) => setState({ status: 'ready', user: next })} />}
-          <PasswordNote />
+          <PasswordSection email={user.email} />
           {user.role === 'customer' && (
             <>
               <PastSearches />
@@ -374,17 +375,10 @@ function BioField({ value, onChange, onBlur, error }) {
   )
 }
 
-function PasswordNote() {
-  return (
-    <section aria-labelledby="password-heading" className="mt-8 rounded-[24px] border border-line bg-white p-5 sm:p-7">
-      <h2 id="password-heading" className="text-[20px] font-semibold text-ink-strong">
-        Password
-      </h2>
-      <p className="mt-1 text-[14px] leading-relaxed text-muted-warm">
-        To change your password, log out and choose “Forgot password?” on the login screen. We’ll email you a 6-digit code.
-      </p>
-    </section>
-  )
+// Needs the page's toast, so it sits inside ToastProvider (features/profile/ChangePassword.jsx does the work).
+function PasswordSection({ email }) {
+  const toast = useToast()
+  return <ChangePassword email={email} onChanged={() => toast('Your password is changed. Other devices are logged out.')} />
 }
 
 // ---------------------------------------------------------------- customer history

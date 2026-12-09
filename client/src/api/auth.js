@@ -332,3 +332,35 @@ export async function resetPassword({ email, code, newPassword }) {
   }
   return { ok: true }
 }
+
+// Change password from the Profile page while staying logged in. Same server steps as "Forgot password?"
+// (requestPasswordReset(user.email) sends the code, then POST /api/auth/reset-password), which ends every session of
+// the account, so this logs straight back in with the new password and keeps the "Keep me logged in" choice. The
+// access token in memory stays valid until then, so the page never sees a logged-out moment. Other devices stay
+// logged out, which is what you want after a password change. Errors: the reset ones (RESET_CODE_INVALID /
+// _EXPIRED / _LOCKED, VALIDATION_ERROR, RATE_LIMITED, NETWORK), or PASSWORD_CHANGED_LOGIN_FAILED when the password
+// was changed but the login after it failed (the session is then ended here too).
+export async function changePassword({ code, newPassword }) {
+  const user = snapshot.user
+  if (!user) throw new AuthError('NOT_SIGNED_IN', 'Log in to change your password.')
+  await apiFetch('/auth/reset-password', {
+    method: 'POST',
+    body: { email: normalizeEmail(user.email), code: String(code ?? ''), newPassword: String(newPassword ?? '') },
+    auth: false,
+  }).catch(rethrow)
+  let remember = true
+  try {
+    remember = localStorage.getItem(SESSION_ONLY_KEY) !== '1'
+  } catch {
+    // storage blocked: same as "keep me logged in"
+  }
+  try {
+    await logInWithPassword({ identifier: user.email, password: String(newPassword), remember })
+  } catch {
+    clearSessionFlags()
+    endSession()
+    broadcast('logout')
+    throw new AuthError('PASSWORD_CHANGED_LOGIN_FAILED', 'Your password is changed. Log in again with your new password.')
+  }
+  return { ok: true }
+}

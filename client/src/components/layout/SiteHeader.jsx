@@ -93,7 +93,8 @@ export default function SiteHeader() {
         </nav>
 
         <div className="col-start-3 flex items-center gap-3 justify-self-end sm:gap-[25px]">
-          <IconButton icon={menuIcon} label="Menu" aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen((open) => !open)} />
+          {/* Only where the main nav is hidden (below xl); on wide screens it would repeat the nav links. */}
+          <IconButton icon={menuIcon} label="Menu" aria-expanded={menuOpen} aria-controls="mobile-menu" onClick={() => setMenuOpen((open) => !open)} className="xl:hidden" />
           {/* EUC-31: admins work from the admin dashboard; everyone else gets the bell. */}
           {user && user.role !== 'admin' && <NotificationBell />}
           {user ? (
@@ -112,7 +113,7 @@ export default function SiteHeader() {
         </div>
 
         {menuOpen && (
-          <nav id="mobile-menu" aria-label="Main" className="absolute right-[var(--page-gutter)] top-[104px] z-20 flex w-56 flex-col gap-4 rounded-2xl border border-line bg-white p-5 shadow-card">
+          <nav id="mobile-menu" aria-label="Main" className="xl:hidden absolute right-[var(--page-gutter)] top-[104px] z-20 flex w-56 flex-col gap-4 rounded-2xl border border-line bg-white p-5 shadow-card">
           {links.map((link) => (
             <NavLink key={link.to} to={link.to} end className={linkClass} onClick={(event) => onNavClick(event, link)}>
               {link.label}

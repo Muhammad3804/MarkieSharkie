@@ -13,6 +13,7 @@ import { notFound } from './middleware/notFound.js'
 import { AUTH_RATE_LIMITS } from './middleware/rateLimit.js'
 import { authRouter } from './modules/auth/routes.js'
 import { usersRouter } from './modules/users/routes.js'
+import { savedVenuesRouter } from './modules/savedVenues/routes.js'
 import { venuesRouter } from './modules/venues/routes.js'
 import { ownerRouter } from './modules/owner/routes.js'
 import { bookingsRouter } from './modules/bookings/routes.js'
@@ -159,6 +160,7 @@ export function createApp({ logger = defaultLogger, rateLimits: overrides = AUTH
     ['/api', healthRouter()],
     ['/api/auth', authRouter({ rateLimits })],
     ['/api', usersRouter()],
+    ['/api', savedVenuesRouter()],
     ['/api', venuesRouter({ rateLimits })],
     ['/api', bookingsRouter({ rateLimits })],
     ['/api', paymentsRouter({ rateLimits })],

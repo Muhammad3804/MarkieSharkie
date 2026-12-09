@@ -604,6 +604,95 @@ paths:
         '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
         '500': { $ref: '#/components/responses/InternalError' }
 
+  /me/saved-venues:
+    get:
+      tags: [Profile]
+      operationId: listSavedVenues
+      summary: My saved venues ([Design], srs-alignment 51)
+      description: |
+        The account's saved venues (hearts / Save), newest saved first, as venue cards plus `savedAt`. Only approved,
+        active venues are listed; one that is suspended later is left out until it is public again.
+      x-srs: ['srs-alignment #51 (Design)']
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The saved venues.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVenueList' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /me/saved-venues/merge:
+    post:
+      tags: [Profile]
+      operationId: mergeSavedVenues
+      summary: Add the venues saved in the browser to the account ([Design], srs-alignment 51)
+      description: |
+        Sent once after login with the venues saved while signed out. Venues that aren't public are skipped; ones
+        already saved keep their date. Returns the whole list, like GET.
+      x-srs: ['srs-alignment #51 (Design)']
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [venueIds]
+              properties:
+                venueIds: { type: array, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: The saved venues after the merge.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SavedVenueList' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
+  /me/saved-venues/{venueId}:
+    parameters:
+      - name: venueId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      tags: [Profile]
+      operationId: saveVenue
+      summary: Save a venue ([Design], srs-alignment 51)
+      description: Idempotent. 404 when the venue isn't approved and active.
+      x-srs: ['srs-alignment #51 (Design)']
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Saved (or already saved). }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+    delete:
+      tags: [Profile]
+      operationId: unsaveVenue
+      summary: Remove a saved venue ([Design], srs-alignment 51)
+      description: Idempotent. Removing a venue that isn't saved is fine.
+      x-srs: ['srs-alignment #51 (Design)']
+      security:
+        - bearerAuth: []
+      responses:
+        '204': { description: Removed (or wasn't saved). }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/ForbiddenOrSuspended' }
+        '500': { $ref: '#/components/responses/InternalError' }
+
   /venues/landing:
     get:
       tags: [Venues]
@@ -4765,6 +4854,20 @@ components:
             }
 
   schemas:
+    SavedVenueList:
+      type: object
+      required: [venues]
+      properties:
+        venues:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/VenueCard'
+              - type: object
+                required: [savedAt]
+                properties:
+                  savedAt: { type: string, format: date-time }
+
     VenueCard:
       type: object
       properties:
