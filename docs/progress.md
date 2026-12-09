@@ -571,6 +571,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-10: **Booking flow add-on cards fit their card.** Step 3 ("Add sound or a screen"): the quantity control's
+  wrapper was a fixed 180px, narrower than the Quantity label plus − / + buttons, so the + button spilled past the
+  card's right edge. The text column now flexes and wraps, the control keeps its natural width beside it from `sm`,
+  and below `sm` it sits on its own full-width row under a divider. Quantity logic and pricing unchanged.
+
 - 2026-12-10: **One Select and one DatePicker.** New `components/ui/Select.jsx` (select-only combobox) and
   `components/ui/DatePicker.jsx` (month grid), sharing `popover.js` (top-layer panel, placement, motion) and
   `fieldParts.jsx`. They replace every native `<select>`, `<input type="date">` and the Location datalist:

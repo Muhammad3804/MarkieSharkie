@@ -240,8 +240,8 @@ export function AddOnsStep() {
           {addOns.map((addOn) => {
             const quantity = draft.addOns?.[addOn.addOnId] ?? 0
             return (
-              <li key={addOn.addOnId} className={`${card} flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6 ${quantity ? 'ring-1 ring-primary' : ''}`}>
-                <div className="flex min-w-0 gap-4">
+              <li key={addOn.addOnId} className={`${card} flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:gap-6 sm:p-6 ${quantity ? 'ring-1 ring-primary' : ''}`}>
+                <div className="flex min-w-0 flex-1 gap-4">
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-blush text-primary" aria-hidden="true">
                     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                       <path d={ADD_ON_ICONS[addOn.type]} />
@@ -255,7 +255,8 @@ export function AddOnsStep() {
                     </p>
                   </div>
                 </div>
-                <div className="sm:w-[180px]">
+                {/* Natural width beside the text from sm; below it, its own full-width row under a divider. */}
+                <div className="border-t border-line pt-4 sm:shrink-0 sm:border-t-0 sm:pt-0">
                   <Counter label="Quantity" value={quantity} min={0} max={MAX_ADD_ON_QUANTITY} onChange={(value) => setQuantity(addOn.addOnId, value)} id={fieldId(`addOns.${addOn.addOnId}`)} />
                 </div>
               </li>
