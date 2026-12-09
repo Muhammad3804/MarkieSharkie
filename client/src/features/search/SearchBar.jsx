@@ -53,7 +53,7 @@ export default function SearchBar({ initial = {}, onSearch, className = '' }) {
       >
         <label className={`${fieldClass} lg:w-[220px] lg:pl-7 lg:pr-5`}>
           <span className={labelClass}>Location</span>
-          <input name="city" defaultValue={initial.city} list={`${id}-cities`} autoComplete="off" placeholder="Where are you celebrating?" maxLength={80} className={inputClass} />
+          <input name="city" defaultValue={initial.city} list={`${id}-cities`} autoComplete="off" placeholder="Select city" maxLength={80} className={inputClass} />
           <datalist id={`${id}-cities`}>
             {CITIES.map((c) => (
               <option key={c.value} value={c.value} />

@@ -3,7 +3,7 @@
 Read this at the start of every session. Update it at the end of every task (changelog entry, plus Current state,
 Decisions and TODO if they changed) and commit it with the code.
 
-Last updated: 2026-12-09
+Last updated: 2026-12-10
 
 ## Current state
 
@@ -570,6 +570,9 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
   `useAuth` / `useRequireAuth` so the real auth can replace `api/auth.js`
 
 ## Changelog (newest first)
+
+- 2026-12-10: **Search placeholder.** The Location field of the search bar (`SearchBar.jsx`) now says
+  "Select city" instead of "Where are you celebrating?". Text only; search behaviour unchanged.
 
 - 2026-12-09: **Ponytail skills installed.** Copied the six skill folders (`ponytail`, `ponytail-audit`,
   `ponytail-debt`, `ponytail-gain`, `ponytail-help`, `ponytail-review`) from github.com/DietrichGebert/ponytail
