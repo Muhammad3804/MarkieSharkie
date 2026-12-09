@@ -209,7 +209,11 @@ Rules enforced in services (need data from several tables): review only after `c
   venues + 3 pending, 1 rejected, 1 suspended (with halls, bridal suite, photos, menus + dishes, add-ons, slot
   templates, custom cancellation tiers, PostGIS location); 60 days of Lunch / Dinner slots per hall for live venues,
   the mock's booked dates booked in every hall (offline, confirmed bookings); every mock review comes from a past,
-  completed booking by one of 14 reviewer accounts (`avg_rating` = their average). Accounts: the admin from
+  completed booking by one of 46 reviewer accounts. Each venue has its own review count (3 to 40, one approved venue,
+  Sapphire Hall, has none) and a 1-5 star mix around its own level (averages about 3.3 to 4.9), from a fixed seed in
+  `mockVenues.js` (`mockReviews`). `avg_rating` is recomputed from the reviews on every run (same SQL as
+  `recomputeRating`). A run also deletes the old seed's six identical reviews per venue (before 2026-12-10) and their
+  past bookings and slots. Accounts: the admin from
   `SEED_ADMIN_*`, demo customer / owner / decorator from `SEED_DEMO_PASSWORD` (each skipped with a note when unset),
   the catalogue owner and the reviewers (random passwords, can't log in). Idempotent: fixed UUIDv5 ids +
   `ON CONFLICT DO NOTHING`, one transaction; refuses a non-local `DATABASE_URL` without `--allow-remote`;

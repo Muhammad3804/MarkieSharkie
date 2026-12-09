@@ -138,6 +138,21 @@ describe('npm run seed (db/seeds/seed.js)', () => {
     expect(off.n).toBe(0)
   })
 
+  it('gives venues different review counts and ratings, and one approved venue none', async () => {
+    const spread = await one(
+      `SELECT count(DISTINCT n)::int AS counts, count(DISTINCT avg_rating)::int AS ratings,
+              count(*) FILTER (WHERE n = 0)::int AS empty, min(avg_rating) FILTER (WHERE n > 0) AS low,
+              max(avg_rating) AS high
+         FROM (SELECT v.avg_rating, (SELECT count(*) FROM reviews r WHERE r.venue_id = v.venue_id) AS n
+                 FROM venues v WHERE v.approval_status = 'approved') t`,
+    )
+    expect(spread.counts).toBeGreaterThan(10)
+    expect(spread.ratings).toBeGreaterThan(10)
+    expect(spread.empty).toBeGreaterThanOrEqual(1)
+    expect(spread.low).toBeLessThan(4)
+    expect(spread.high).toBeLessThan(5)
+  })
+
   it('hashes every password with argon2id and uses fixed ids', async () => {
     const plain = await one(`SELECT count(*)::int AS n FROM users WHERE password_hash NOT LIKE '$argon2id$%'`)
     expect(plain.n).toBe(0)
