@@ -571,6 +571,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-10: **New logo (maroon wordmark).** `assets/brand/logo-full.webp` (cropped from the supplied transparent PNG,
+  723×206 for 3× screens, 48 KB) replaces the teal sprite crop in `components/ui/Logo.jsx`. Same 241px width, so the
+  site header, footer and the other places that render `<Logo>` (booking / host wizard headers, sign-in gate) keep
+  their layout. The login modal's tent mark (`LogoMark`) still uses the old sprite.
+
 - 2026-12-10: **Booking flow add-on cards fit their card.** Step 3 ("Add sound or a screen"): the quantity control's
   wrapper was a fixed 180px, narrower than the Quantity label plus − / + buttons, so the + button spilled past the
   card's right edge. The text column now flexes and wraps, the control keeps its natural width beside it from `sm`,
