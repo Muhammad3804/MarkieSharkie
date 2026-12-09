@@ -256,7 +256,7 @@ function Team() {
                 width="600"
                 height="600"
                 loading="lazy"
-                className="aspect-[4/3] w-full rounded-[24px] object-cover"
+                className={`aspect-[4/3] w-full rounded-[24px] ${member.fit === 'contain' ? 'bg-rose object-contain p-4' : 'object-cover object-[50%_25%]'}`}
               />
             ) : (
               <div className="relative grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-[24px] bg-rose">

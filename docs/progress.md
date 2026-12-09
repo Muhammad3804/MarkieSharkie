@@ -571,6 +571,10 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-10: **About page team photos.** Shayaan and Muhammad now show the images they sent
+  (`assets/team/shayaan.webp`, `assets/team/muhammad.webp`); Sadaf keeps the "Photo coming soon" card. `TEAM`
+  entries take `fit: 'contain'` to show an illustration whole on the rose tint instead of cropping it.
+
 - 2026-12-10: **New logo (maroon wordmark).** `assets/brand/logo-full.webp` (cropped from the supplied transparent PNG,
   723×206 for 3× screens, 48 KB) replaces the teal sprite crop in `components/ui/Logo.jsx`. Same 241px width, so the
   site header, footer and the other places that render `<Logo>` (booking / host wizard headers, sign-in gate) keep
