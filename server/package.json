@@ -20,6 +20,7 @@
     "demo:owner": "node scripts/demoOwner.js",
     "weather:check": "node scripts/weatherCheck.js",
     "mail:check": "node scripts/mailCheck.js",
+    "gmail:token": "node scripts/gmailToken.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",

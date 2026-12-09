@@ -1,8 +1,10 @@
 import nodemailer from 'nodemailer'
 import { env } from '../config/env.js'
 import { logger } from '../lib/logger.js'
+import { createGmailApiTransport } from './gmailApi.js'
 
-// Email adapter (docs/architecture.md "External services"): SMTP through nodemailer, with timeouts. Without SMTP:
+// Email adapter (docs/architecture.md "External services"): the Gmail API (GMAIL_*), Brevo (BREVO_API_KEY) or SMTP
+// through nodemailer, with timeouts; the first one configured is used. Without any of them:
 //   - test:        messages go to `testOutbox` (never sent, never logged), so tests can read the code
 //   - development: the reset code is logged to the server console, clearly marked as not emailed
 //   - production:  sending fails (the caller logs it without the code); a code is never logged in production
@@ -55,17 +57,34 @@ async function sendWithBrevo(to, { subject, text, html }) {
   }
 }
 
+// The Gmail API transport (env.mail.gmail set), created once.
+let gmailTransport = null
+const getGmail = () => (gmailTransport ??= createGmailApiTransport(env.mail.gmail))
+
 // Every email goes out from the one sending account (MAIL_FROM: password reset codes, bookings, invitations, venue
-// and dispute emails), over Brevo's HTTPS API when BREVO_API_KEY is set, else SMTP. Replies go to the support inbox.
-const send = (to, message) =>
-  env.mail.provider === 'brevo'
-    ? sendWithBrevo(to, message)
-    : getTransport().sendMail({ from: env.mail.from, replyTo: env.mail.replyTo, to, ...message })
+// and dispute emails): over the Gmail API when GMAIL_* is set, else Brevo's HTTPS API when BREVO_API_KEY is set, else
+// SMTP. Replies go to the support inbox.
+const send = (to, message) => {
+  const mail = { from: env.mail.from, replyTo: env.mail.replyTo, to, ...message }
+  if (env.mail.provider === 'gmail') return getGmail().sendMail(mail)
+  if (env.mail.provider === 'brevo') return sendWithBrevo(to, message)
+  return getTransport().sendMail(mail)
+}
 
 // Checks the sending account without sending anything (npm run mail:check). -> { user, ok, error? }
 export async function verifyMailAccount() {
   if (!env.mail.configured)
-    return { user: env.mail.user, ok: false, error: 'neither BREVO_API_KEY nor SMTP_HOST is set' }
+    return { user: env.mail.user, ok: false, error: 'none of GMAIL_*, BREVO_API_KEY or SMTP_HOST is set' }
+  if (env.mail.provider === 'gmail') {
+    const sender = parseAddress(env.mail.from).email
+    try {
+      await getGmail().verify()
+      return { user: `${sender} (Gmail API)`, ok: true }
+    } catch (err) {
+      // The message names the problem (e.g. "token refused: invalid_grant"), never a token or secret.
+      return { user: `${sender} (Gmail API)`, ok: false, error: String(err.message).slice(0, 160) }
+    }
+  }
   if (env.mail.provider === 'brevo') {
     const sender = parseAddress(env.mail.from).email
     try {

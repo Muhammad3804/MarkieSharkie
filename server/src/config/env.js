@@ -72,6 +72,12 @@ const schema = z.object({
   // Email over HTTPS instead of SMTP (Brevo transactional API). Set it where outbound SMTP is blocked, e.g. Render's
   // free plan (ports 25 / 465 / 587). When set it wins over SMTP; MAIL_FROM must be a sender verified in Brevo.
   BREVO_API_KEY: z.string().trim().default(''),
+  // Or the Gmail API over HTTPS (also works where SMTP is blocked), sending as the Gmail account that authorised it.
+  // All three set = used for every email, ahead of Brevo and SMTP. Client from Google Cloud ("Desktop app"), token
+  // from `npm run gmail:token` (docs/deployment.md "Email on Render").
+  GMAIL_CLIENT_ID: z.string().trim().default(''),
+  GMAIL_CLIENT_SECRET: z.string().trim().default(''),
+  GMAIL_REFRESH_TOKEN: z.string().trim().default(''),
   // REQ-9 AI image detection (integrations/imageDetection.js). No user/secret = the fake detector (dev and tests).
   IMAGE_DETECTION_PROVIDER: z.preprocess(
     (v) => (v === '' ? undefined : v),
@@ -183,8 +189,23 @@ export function parseEnv(raw) {
       from: e.MAIL_FROM,
       replyTo: e.SUPPORT_EMAIL,
       brevoApiKey: e.BREVO_API_KEY,
-      provider: e.BREVO_API_KEY ? 'brevo' : e.SMTP_HOST ? 'smtp' : 'none',
-      configured: e.BREVO_API_KEY !== '' || e.SMTP_HOST !== '',
+      gmail:
+        e.GMAIL_CLIENT_ID && e.GMAIL_CLIENT_SECRET && e.GMAIL_REFRESH_TOKEN
+          ? { clientId: e.GMAIL_CLIENT_ID, clientSecret: e.GMAIL_CLIENT_SECRET, refreshToken: e.GMAIL_REFRESH_TOKEN }
+          : null,
+      // Which way email leaves: the Gmail API, then Brevo, then SMTP (the first one configured).
+      provider:
+        e.GMAIL_CLIENT_ID && e.GMAIL_CLIENT_SECRET && e.GMAIL_REFRESH_TOKEN
+          ? 'gmail'
+          : e.BREVO_API_KEY
+            ? 'brevo'
+            : e.SMTP_HOST
+              ? 'smtp'
+              : 'none',
+      configured:
+        Boolean(e.GMAIL_CLIENT_ID && e.GMAIL_CLIENT_SECRET && e.GMAIL_REFRESH_TOKEN) ||
+        e.BREVO_API_KEY !== '' ||
+        e.SMTP_HOST !== '',
     }),
   })
 }

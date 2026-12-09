@@ -571,6 +571,14 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-09: **Email through the Gmail API (HTTPS).** Render's free plan blocks outbound SMTP; next to the Brevo
+  option added by the team, the mailer can now send through the Gmail API as the Gmail account in `MAIL_FROM`
+  (`src/integrations/gmailApi.js`: refresh token -> cached access token, message built by nodemailer,
+  `users/me/messages/send`, scope gmail.send only). Order: Gmail API (all three `GMAIL_CLIENT_ID` /
+  `GMAIL_CLIENT_SECRET` / `GMAIL_REFRESH_TOKEN`) -> Brevo -> SMTP. `npm run gmail:token` (one-time OAuth with a
+  loopback redirect, saves the refresh token to `.env` without printing it), `mail:check` shows which way it sends;
+  `render.yaml`, `.env.example`, `docs/deployment.md` ("Email on Render", step by step). Tests: `gmail-api.test.js` (7).
+
 - 2026-12-09: **Email over HTTPS (Brevo) for Render; venue page tweaks** (same branch). Render's free plan blocks
   outbound SMTP (ports 25 / 465 / 587, since 2025-09), so the deployed API's Gmail SMTP timed out and no email arrived
   (the reset endpoint still answered "sent": sending is in the background). `integrations/mailer.js` now sends through

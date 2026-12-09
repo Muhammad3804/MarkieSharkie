@@ -67,6 +67,14 @@ services:
       # API is used instead when this is set (free: 300 emails a day); MAIL_FROM must be a verified sender in Brevo.
       - key: BREVO_API_KEY
         sync: false
+      # Or the Gmail API over HTTPS (free, sends as the Gmail account in MAIL_FROM; docs/deployment.md "Email on
+      # Render"). With all three set it is used ahead of Brevo and SMTP.
+      - key: GMAIL_CLIENT_ID
+        sync: false
+      - key: GMAIL_CLIENT_SECRET
+        sync: false
+      - key: GMAIL_REFRESH_TOKEN
+        sync: false
       - key: MAIL_FROM
         value: MarkieSharkie <markiesharkie.admin@gmail.com>
       - key: SUPPORT_EMAIL
