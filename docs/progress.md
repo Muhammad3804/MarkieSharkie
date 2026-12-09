@@ -571,6 +571,11 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-09: **Ponytail skills installed.** Copied the six skill folders (`ponytail`, `ponytail-audit`,
+  `ponytail-debt`, `ponytail-gain`, `ponytail-help`, `ponytail-review`) from github.com/DietrichGebert/ponytail
+  `skills/` into `.claude/skills/`. CLAUDE.md now says to use the ponytail skill when writing or changing code.
+  The CLAUDE.md precedence rule still applies: where a skill conflicts with CLAUDE.md or `docs/`, those win.
+
 - 2026-12-09: **Email through the Gmail API (HTTPS).** Render's free plan blocks outbound SMTP; next to the Brevo
   option added by the team, the mailer can now send through the Gmail API as the Gmail account in `MAIL_FROM`
   (`src/integrations/gmailApi.js`: refresh token -> cached access token, message built by nodemailer,
