@@ -1,3 +1,6 @@
+import shayaanPhoto from '../../assets/team/shayaan.webp'
+import muhammadPhoto from '../../assets/team/muhammad.webp'
+
 // Copy for the About page. Every claim here has to match the SRS (docs/requirements.md); the REQ numbers say
 // which rule each line describes, so update both together.
 
@@ -70,12 +73,12 @@ export const FEATURES = [
   },
 ]
 
-// Photos and roles are placeholders until the team sends them. `photo` takes an imported WebP; `role` is shown
-// only when set.
+// `photo` takes an imported WebP (null shows a "Photo coming soon" placeholder); `role` is shown only when set.
+// `fit: 'contain'` shows the whole image on a tinted card (for illustrations), instead of cropping it to fill.
 export const TEAM = [
-  { name: 'Shayaan', role: null, photo: null },
+  { name: 'Shayaan', role: null, photo: shayaanPhoto, fit: 'contain' },
   { name: 'Sadaf', role: null, photo: null },
-  { name: 'Muhammad', role: null, photo: null },
+  { name: 'Muhammad', role: null, photo: muhammadPhoto },
 ]
 
 export const FAQS = [

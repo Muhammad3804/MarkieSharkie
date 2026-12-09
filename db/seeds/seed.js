@@ -295,7 +295,7 @@ const REJECTION_REASON =
 const SUSPENSION_REASON =
   "Several guests reported the venue was double-booked on the day. Suspended while we look into it.";
 
-function venueRow(entry, { ownerId, adminId, today, avgRating }) {
+function venueRow(entry, { ownerId, adminId, today }) {
   const { venue: v, status, index } = entry;
   const landmark = /^(\d+) min from (.+)$/.exec(v.nearby ?? "");
   // Approved ones went live over the last few months; the waiting ones were sent in the last few days.
@@ -322,7 +322,7 @@ function venueRow(entry, { ownerId, adminId, today, avgRating }) {
     fromPaisa(lowest),
     v.facilities,
     v.description,
-    avgRating, // 15
+    0, // 15 avg_rating: recomputed from the reviews after they are inserted
     status,
     status === "rejected" ? REJECTION_REASON : null,
     categoryFor(v.kindLabel),
@@ -595,6 +595,22 @@ function reviewPlan(entry) {
   });
 }
 
+// The seed before 2026-12-10 gave every venue the same six 4-5 star reviews (ids "<venue>-review-1..6"). Remove them,
+// their past bookings and slots, so a reseed of an older DB shows the new reviews only. Those reviewers can't log in,
+// so nothing else points at these rows. shortcut: delete once every shared DB has been reseeded.
+async function removeOldSeedReviews(db, entry) {
+  const old = [1, 2, 3, 4, 5, 6].map((n) => `${entry.venue.id}-review-${n}`);
+  await db.query("DELETE FROM reviews WHERE review_id = ANY($1::uuid[])", [
+    old.map((id) => seedId(`review:${id}`)),
+  ]);
+  await db.query("DELETE FROM bookings WHERE booking_id = ANY($1::uuid[])", [
+    old.map((id) => seedId(`past-booking:${id}`)),
+  ]);
+  await db.query("DELETE FROM time_slots WHERE slot_id = ANY($1::uuid[])", [
+    old.map((id) => seedId(`past-slot:${id}`)),
+  ]);
+}
+
 async function insertReviews(db, entry, venueId, reviewerIds) {
   const v = entry.venue;
   const hall = v.halls[0];
@@ -720,7 +736,8 @@ export async function seedDatabase(
       role: "customer",
       name,
       email: `reviewer.${slugName(name)}@markiesharkie.pk`,
-      phone: `+9230000002${String(index).padStart(2, "0")}`,
+      // 03xx: the 02xx numbers belong to the reviewers of the old seed (before 2026-12-10), still in older DBs
+      phone: `+9230000003${String(index).padStart(2, "0")}`,
       city,
     });
     reviewerIds.set(name, result.id);
@@ -732,21 +749,12 @@ export async function seedDatabase(
     const venueId = seedId(`venue:${entry.venue.id}`);
     const demoOwned = Boolean(ids.owner);
     const live = entry.status === "approved" || entry.status === "suspended";
-    const ratings = live
-      ? reviewPlan(entry).map(({ review }) => review.rating)
-      : [];
-    const avgRating = ratings.length
-      ? Math.round(
-          (ratings.reduce((a, b) => a + b, 0) / ratings.length) * 100,
-        ) / 100
-      : 0;
     await insertVenue(
       db,
       venueRow(entry, {
         ownerId: demoOwned ? ids.owner : host.id,
         adminId: ids.admin ?? null,
         today,
-        avgRating,
       }),
     );
     await insertVenueChildren(db, entry, venueId, photo);
@@ -760,8 +768,16 @@ export async function seedDatabase(
     }
     if (live) {
       await insertCalendar(db, entry, venueId, today);
+      await removeOldSeedReviews(db, entry);
       await insertReviews(db, entry, venueId, reviewerIds);
     }
+    // The cached rating always follows the reviews (same SQL as reviews/repository.js recomputeRating).
+    await db.query(
+      `UPDATE venues SET avg_rating = coalesce(
+         (SELECT round(avg(rating)::numeric, 2) FROM reviews WHERE venue_id = $1 AND removed_at IS NULL), 0)
+        WHERE venue_id = $1`,
+      [venueId],
+    );
   }
 
   return { counts: await countRows(db), notes, created, today };

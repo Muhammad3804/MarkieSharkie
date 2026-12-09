@@ -571,6 +571,25 @@ Outside `PublicLayout` (own full-screen shell, no header/footer/chat):
 
 ## Changelog (newest first)
 
+- 2026-12-10: **Seeded reviews vary per venue (bug: every venue showed 5.0 / 6 reviews).** Cause: the seed. The mock
+  catalogue gave every venue exactly six reviews, each 4 or 5 stars; the API, SQL and cards were already correct.
+  `mockReviews` in `mockVenues.js` now gives each venue 3-40 reviews (Sapphire Hall: none, "No reviews yet") with
+  1-5 stars around a per-venue level, 46 reviewers, 30 comment texts by star rating, fixed dates before 1 Nov 2026
+  (own seeded RNG, same data for everyone). `db/seeds/seed.js`: deletes the old six seed reviews per venue (and their
+  past bookings / slots) so a reseed fixes older DBs, recomputes `avg_rating` from the reviews every run, new
+  reviewers get phones `+9230000003NN` (02NN belong to the old ones). New seed test for the spread. Local result:
+  averages 3.32-4.90, counts 0-40, 336 reviews. Checked with playwright-cli on the landing page, Explore and two venue
+  pages. The hosted DB (Render) still shows 5.0 / 6 until it is reseeded.
+
+- 2026-12-10: **About page team photos.** Shayaan and Muhammad now show the images they sent
+  (`assets/team/shayaan.webp`, `assets/team/muhammad.webp`); Sadaf keeps the "Photo coming soon" card. `TEAM`
+  entries take `fit: 'contain'` to show an illustration whole on the rose tint instead of cropping it.
+
+- 2026-12-10: **New logo (maroon wordmark).** `assets/brand/logo-full.webp` (cropped from the supplied transparent PNG,
+  723×206 for 3× screens, 48 KB) replaces the teal sprite crop in `components/ui/Logo.jsx`. Same 241px width, so the
+  site header, footer and the other places that render `<Logo>` (booking / host wizard headers, sign-in gate) keep
+  their layout. The login modal's tent mark (`LogoMark`) still uses the old sprite.
+
 - 2026-12-10: **Booking flow add-on cards fit their card.** Step 3 ("Add sound or a screen"): the quantity control's
   wrapper was a fixed 180px, narrower than the Quantity label plus − / + buttons, so the + button spilled past the
   card's right edge. The text column now flexes and wraps, the control keeps its natural width beside it from `sm`,

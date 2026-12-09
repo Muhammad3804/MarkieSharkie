@@ -880,19 +880,53 @@ const MENU_TIERS = [
 // Menu 1 always equals the card's "starting from" per-person price.
 const MENU_STEPS = [0, 495, 995, 1495]
 
+// Reviewers and comments for the seed's past reviews (db/seeds reads this file). Each reviewer reviews a venue at
+// most once; the seed makes them customer accounts with a completed booking behind every review.
 const REVIEWERS = [
   ['Amna Khan', 'Lahore'], ['Syed Raza', 'Islamabad'], ['Fatima Qureshi', 'Karachi'], ['Omar Malik', 'Lahore'], ['Hira Siddiqui', 'Faisalabad'],
   ['Bilal Ahmed', 'Rawalpindi'], ['Zainab Hussain', 'Lahore'], ['Usman Tariq', 'Islamabad'], ['Mahnoor Ali', 'Multan'], ['Hamza Sheikh', 'Faisalabad'],
   ['Ayesha Javed', 'Lahore'], ['Ali Haider', 'Sialkot'], ['Sana Iqbal', 'Islamabad'], ['Danish Mirza', 'Gujranwala'],
+  ['Rabia Nawaz', 'Faisalabad'], ['Kashif Mehmood', 'Lahore'], ['Saima Rafiq', 'Sargodha'], ['Fahad Chaudhry', 'Lahore'], ['Iqra Shahid', 'Islamabad'],
+  ['Waqas Anwar', 'Faisalabad'], ['Nimra Asif', 'Lahore'], ['Junaid Akram', 'Jhang'], ['Mehwish Butt', 'Gujranwala'], ['Adeel Rana', 'Lahore'],
+  ['Sadia Kamran', 'Rawalpindi'], ['Tahir Abbas', 'Chiniot'], ['Areeba Saleem', 'Faisalabad'], ['Imran Yousaf', 'Islamabad'], ['Kiran Shafiq', 'Lahore'],
+  ['Shahzad Gill', 'Faisalabad'], ['Maryam Farooq', 'Lahore'], ['Noman Bashir', 'Sheikhupura'], ['Aleena Zafar', 'Islamabad'], ['Rizwan Khalid', 'Faisalabad'],
+  ['Bushra Naveed', 'Lahore'], ['Faisal Iqbal', 'Multan'], ['Hafsa Arshad', 'Faisalabad'], ['Talha Rehman', 'Lahore'], ['Uzma Saeed', 'Rawalpindi'],
+  ['Zeeshan Haider', 'Islamabad'], ['Laiba Imtiaz', 'Lahore'], ['Asad Ullah', 'Faisalabad'], ['Sumbal Aziz', 'Sahiwal'], ['Moiz Qureshi', 'Lahore'],
+  ['Rubab Fatima', 'Islamabad'], ['Hassan Raza', 'Faisalabad'],
 ]
+// By star rating. {name} = venue, {event} = event label.
 const REVIEW_TEXTS = {
-  wedding: 'Absolutely stunning venue. The hall was beautifully maintained and exceeded our expectations. The team was incredibly responsive and helped us coordinate every detail of our daughter’s wedding.',
-  mehndi: 'The setup for our mehndi was breathtaking. The stage décor team transformed the space beautifully and our guests couldn’t stop complimenting the venue throughout the evening.',
-  barat: 'Arrival for the barat was smooth, with plenty of parking and staff guiding guests. Food was served hot and on time for over 400 guests.',
-  walima: '{name} delivered everything they promised and more. Impeccable service and a flawlessly organized evening. The event manager was available at every moment.',
-  engagement: 'We booked a smaller space for our engagement and it felt intimate without being cramped. Lighting and sound were spot on.',
-  birthday: 'Hosted a 50th birthday dinner here. The staff handled a last-minute change in guest count without any fuss. Desserts were the highlight.',
-  corporate: 'We hosted our company’s annual dinner here. Valet was seamless, the catering was top-notch, and the climate control kept everyone comfortable. Highly recommended for corporate gatherings.',
+  5: [
+    'Absolutely stunning venue. The hall was spotless and the team helped us with every detail of our {event}. Khana bhi kamaal ka tha, guests are still talking about the mutton karahi.',
+    '{name} delivered everything they promised. Food was served hot and on time for 400+ guests, and the manager picked up the phone every single time we called.',
+    'Our {event} went perfectly. Stage décor was beautiful, the sound system was clear and there was no load shedding drama because the generator kicked in within seconds.',
+    'Booked for my sister’s {event} and could not have asked for more. Parking attendants, valet, separate family seating, everything was well managed.',
+    'Best decision we made. The staff handled a last-minute jump in guest count without any fuss and the biryani ran out for nobody.',
+    'Very professional team. They followed the timings strictly, which the elders really appreciated, and the bridal room was clean and comfortable.',
+  ],
+  4: [
+    'Good venue for a {event}. Food was tasty and the hall looked lovely, though the AC took a while to cool the hall once guests arrived.',
+    'Overall a great experience. Service was quick and the staff were polite. Parking got a bit tight after 9 PM but attendants sorted it out.',
+    'Nice lighting and a big stage. The menu was good value; only the dessert counter ran short towards the end.',
+    'We were happy with {name}. Booking was easy and the manager was cooperative, though the final bill took some back and forth to settle.',
+    'Clean washrooms, decent food and good décor for the price. Would book again for a family {event}.',
+    'Smooth {event} overall. Sound was a little loud for the older guests but they turned it down when we asked.',
+  ],
+  3: [
+    'Average experience. The hall is nice but food came late and the roti was cold by the time it reached our table.',
+    'Decent venue for the price, nothing special. The staff were friendly but seemed short-handed on a busy night.',
+    'Location is convenient, but parking was a mess and there was no one guiding cars. Food was okay.',
+    'The décor was not exactly what we agreed on, though they fixed part of it before the guests arrived. Food was fine.',
+    'Mixed feelings. Our {event} went alright but the generator took ten minutes to start during load shedding.',
+  ],
+  2: [
+    'Not great. The AC was not working properly in half the hall and the food was below the tasting we did.',
+    'Disappointing for a {event}. Timings were not followed and we were rushed out before the dessert was served.',
+    'Staff were rude when we raised the cold food issue. The hall itself is fine but the service let it down.',
+  ],
+  1: [
+    'Very poor management. The hall was still being set up when guests arrived and nobody answered our calls.',
+  ],
 }
 const POLICIES = [
   ['Outside photographers welcome', 'Indoor fireworks by approval'],
@@ -911,6 +945,32 @@ function ratingCounts(avg, total) {
 }
 
 const isoDay = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+
+// Past reviews (own seed, so the other picks stay the same). Each venue gets its own count (2 to 40) and its own
+// quality level (about 3.2 to 4.9), so ratings and counts differ from venue to venue. One venue has none, so the
+// "No reviews yet" state shows. Dates are fixed (before 1 Nov 2026), so every teammate seeds the same reviews.
+const NO_REVIEWS_VENUE = 'sapphire-hall'
+function mockReviews(card, eventTypes) {
+  const rand = seededRandom(`${card.id}:reviews`)
+  const count = card.id === NO_REVIEWS_VENUE ? 0 : between(rand, 3, 40)
+  const quality = 3.4 + rand() * 1.7
+  const eventDays = pickSome(rand, Array.from({ length: 600 }, (_, i) => i + 7), count)
+  return pickSome(rand, REVIEWERS, count).map(([customerName, customerCity], index) => {
+    const eventType = pick(rand, eventTypes)
+    const rating = Math.min(5, Math.max(1, Math.round(quality + (rand() + rand() - 1) * 1.1)))
+    const eventDate = Date.UTC(2026, 9, 31) - eventDays[index] * 86400000
+    return {
+      reviewId: `${card.id}-r${index + 1}`,
+      venueId: card.id,
+      customerName,
+      customerCity: `${customerCity}, Pakistan`,
+      rating,
+      comment: pick(rand, REVIEW_TEXTS[rating]).replace('{name}', card.name).replace('{event}', EVENT_LABELS[eventType].toLowerCase()),
+      eventType,
+      createdAt: new Date(eventDate + between(rand, 1, 9) * 86400000 + between(rand, 9, 22) * 3600000).toISOString(),
+    }
+  })
+}
 
 function buildVenue(card, allCards) {
   const rand = seededRandom(card.id)
@@ -1011,19 +1071,7 @@ function buildVenue(card, allCards) {
   }))
 
   const eventTypes = Object.keys(EVENT_LABELS)
-  const reviews = pickSome(rand, REVIEWERS, 6).map(([customerName, customerCity], index) => {
-    const eventType = pick(rand, eventTypes)
-    return {
-      reviewId: `${card.id}-review-${index + 1}`,
-      venueId: card.id,
-      customerName,
-      customerCity: `${customerCity}, Pakistan`,
-      rating: rand() < card.rating - 4 + 0.1 ? 5 : 4,
-      comment: REVIEW_TEXTS[eventType].replace('{name}', card.name),
-      eventType,
-      createdAt: new Date(Date.UTC(2026, 10, 10) - between(rand, 6, 70) * 86400000).toISOString(),
-    }
-  })
+  const reviews = mockReviews(card, eventTypes)
   const ratingCategories = ['Cleanliness', 'Accuracy', 'Check-in', 'Communication', 'Location', 'Value'].map((name) => ({
     name,
     score: Math.min(5, card.rating - 0.15 + rand() * 0.35).toFixed(1),
